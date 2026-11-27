@@ -1478,17 +1478,73 @@ async function runVisitorCommand(env, origin, targetUid, cmd, ctx) {
   const isTopic = ctx.mode === 'topic';
   const threadPart = isTopic && ctx.threadId ? { message_thread_id: ctx.threadId } : {};
 
-  if (cmd === 'del' || cmd === 'recall') {
+  if (cmd === 'del' || cmd === 'recall' || cmd === 'delete' || cmd === '撤回') {
     const recallRes = isTopic
       ? await recallAdminVisitorMessage(env, targetUid, ctx.replyToMessageId || null, tgCall)
       : await recallAdminVisitorMessage(env, targetUid, null, tgCall, null, {
           replyToDmMsgId: ctx.replyToMessageId || null,
         });
+
+    if (recallRes.ok) {
+      if (isTopic && ctx.replyToMessageId) {
+        await Promise.all([
+          tgCall(env, 'deleteMessage', { chat_id: ctx.chatId, message_id: ctx.replyToMessageId }).catch(() => {}),
+          tgCall(env, 'deleteMessage', { chat_id: ctx.chatId, message_id: ctx.messageId }).catch(() => {}),
+        ]);
+      } else {
+        await tgCall(env, 'sendMessage', {
+          chat_id: ctx.chatId,
+          ...threadPart,
+          reply_to_message_id: ctx.messageId,
+          text: '🗑️ 已撤回发给访客的该条私聊消息。',
+        }).catch(() => {});
+      }
+      return true;
+    }
+
+    // Fallback: allow admin quoting a visitor message to silently delete it from both sides (within 48h, zero notice to visitor)
+    if (ctx.replyToMessageId) {
+      let visitorPmId = null;
+      if (isTopic) {
+        const mapping = await getStore(env).getTopicMap(ctx.chatId, ctx.replyToMessageId).catch(() => null);
+        if (mapping?.pmMessageId && String(mapping.uid) === String(targetUid)) {
+          visitorPmId = Number(mapping.pmMessageId);
+        }
+      } else {
+        const dmEntry = await lookupDmMessageEntry(env, ctx.replyToMessageId).catch(() => null);
+        if (dmEntry?.pmMessageId && String(dmEntry.uid) === String(targetUid)) {
+          visitorPmId = Number(dmEntry.pmMessageId);
+        }
+      }
+
+      if (visitorPmId) {
+        try {
+          await tgCall(env, 'deleteMessage', {
+            chat_id: Number(targetUid),
+            message_id: visitorPmId,
+          });
+          await Promise.all([
+            tgCall(env, 'deleteMessage', { chat_id: ctx.chatId, message_id: ctx.replyToMessageId }).catch(() => {}),
+            tgCall(env, 'deleteMessage', { chat_id: ctx.chatId, message_id: ctx.messageId }).catch(() => {}),
+          ]);
+          return true;
+        } catch (err) {
+          await tgCall(env, 'sendMessage', {
+            chat_id: ctx.chatId,
+            ...threadPart,
+            reply_to_message_id: ctx.messageId,
+            text: `⚠️ 撤回失败（可能已超过 Telegram 48 小时撤回时限）：${err.message}`,
+          }).catch(() => {});
+          return true;
+        }
+      }
+    }
+
     await tgCall(env, 'sendMessage', {
       chat_id: ctx.chatId,
       ...threadPart,
       reply_to_message_id: ctx.messageId,
-      text: recallRes.ok ? '🗑️ 已撤回发给访客的该条私聊消息。' : `⚠️ ${recallRes.error}`,
+      text: `⚠️ ${recallRes.error}`,
     }).catch(() => {});
     return true;
   }
@@ -2405,7 +2461,7 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
     return;
   }
 
-  // Layer 4: Guard against "send clean text then edit into spam ad" bypass
+  // Layer 4: Guard against "send clean text then edit into spam ad" bypass + notify admin on any verified visitor edit
   if (update.edited_message && update.edited_message.chat?.type === 'private' && update.edited_message.from && !update.edited_message.from.is_bot) {
     const edited = update.edited_message;
     const uid = String(edited.from.id);
@@ -2413,32 +2469,83 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
     const verified = await env.TOPIC_MAP.get(`verified:${uid}`);
     const isBanned = (await env.TOPIC_MAP.get(`banned:${uid}`)) === '1';
 
-    if (!isAdmin && !isBanned && verified !== 'trusted') {
-      const risk = assessIncomingRisk(edited, config.pmBot);
-      if (risk.isBlockedKeyword || risk.hasLink || risk.reasons.includes('zero_width_obfuscation')) {
-        await recordBlockedSpam(env, config);
+    if (!isAdmin && !isBanned) {
+      if (verified !== 'trusted') {
+        const risk = assessIncomingRisk(edited, config.pmBot);
+        if (risk.isBlockedKeyword || risk.hasLink || risk.reasons.includes('zero_width_obfuscation')) {
+          await recordBlockedSpam(env, config);
+          const activeGroupId = await resolveSupergroupId(env);
+          const detail = await getVisitorDetail(env, uid, activeGroupId);
+          if (detail?.thread_id && activeGroupId) {
+            await tgCall(env, 'sendMessage', {
+              chat_id: activeGroupId,
+              message_thread_id: detail.thread_id,
+              text: `⚠️ <b>拦截到编辑偷改广告行为</b>\n访客编辑了历史消息并插入可疑内容（<code>${escapeHtml(risk.reasons.join(', '))}</code>），已自动拦截。`,
+              parse_mode: 'HTML',
+              reply_markup: buildVisitorModerationKeyboard(env, requestOrigin, detail),
+            }).catch(() => {});
+          } else if (detail && (await resolveInboxMode(env, activeGroupId)) === 'dm') {
+            const ownerId = getOwnerChatId(env);
+            if (ownerId) {
+              const sentAlert = await tgCall(env, 'sendMessage', {
+                chat_id: Number(ownerId),
+                text: `⚠️ <b>拦截到编辑偷改广告行为</b>\n访客 ${escapeHtml(detail.displayName)} (<code>${escapeHtml(uid)}</code>) 编辑了历史消息并插入可疑内容（<code>${escapeHtml(risk.reasons.join(', '))}</code>），已自动拦截。`,
+                parse_mode: 'HTML',
+                reply_markup: buildVisitorModerationKeyboard(env, requestOrigin, detail, { isGroup: false }),
+              }).catch(() => null);
+              if (sentAlert?.result?.message_id) {
+                await saveDmMessageMap(env, sentAlert.result.message_id, uid).catch(() => {});
+              }
+            }
+          }
+          return;
+        }
+      }
+
+      if (verified) {
         const activeGroupId = await resolveSupergroupId(env);
         const detail = await getVisitorDetail(env, uid, activeGroupId);
-        if (detail?.thread_id && activeGroupId) {
-          await tgCall(env, 'sendMessage', {
-            chat_id: activeGroupId,
-            message_thread_id: detail.thread_id,
-            text: `⚠️ <b>拦截到编辑偷改广告行为</b>\n访客编辑了历史消息并插入可疑内容（<code>${escapeHtml(risk.reasons.join(', '))}</code>），已自动拦截。`,
-            parse_mode: 'HTML',
-            reply_markup: buildVisitorModerationKeyboard(env, requestOrigin, detail),
-          }).catch(() => {});
-        } else if (detail && (await resolveInboxMode(env, activeGroupId)) === 'dm') {
-          const ownerId = getOwnerChatId(env);
-          if (ownerId) {
-            const sentAlert = await tgCall(env, 'sendMessage', {
-              chat_id: Number(ownerId),
-              text: `⚠️ <b>拦截到编辑偷改广告行为</b>\n访客 ${escapeHtml(detail.displayName)} (<code>${escapeHtml(uid)}</code>) 编辑了历史消息并插入可疑内容（<code>${escapeHtml(risk.reasons.join(', '))}</code>），已自动拦截。`,
-              parse_mode: 'HTML',
-              reply_markup: buildVisitorModerationKeyboard(env, requestOrigin, detail, { isGroup: false }),
-            }).catch(() => null);
-            if (sentAlert?.result?.message_id) {
-              await saveDmMessageMap(env, sentAlert.result.message_id, uid).catch(() => {});
+        const inboxMode = await resolveInboxMode(env, activeGroupId);
+        if (detail && inboxMode !== 'off') {
+          const snapKey = `edit_snap:${uid}:${edited.message_id}`;
+          const prevSnap = await env.TOPIC_MAP.get(snapKey).catch(() => null);
+          let oldText = prevSnap !== null ? String(prevSnap) : '';
+          let hasOriginal = prevSnap !== null;
+          if (!hasOriginal) {
+            const hist = await getStore(env).getHistory(uid, { limit: 100 }).catch(() => null);
+            const matched = Array.isArray(hist?.messages)
+              ? hist.messages.find((m) => Number(m?.pmMessageId) === Number(edited.message_id) && m?.sender === 'visitor')
+              : null;
+            if (matched) {
+              hasOriginal = true;
+              oldText = String(matched.text || '').trim() || matched.mediaTag || '[非文本内容]';
             }
+          }
+          const newText = String(edited.text ?? edited.caption ?? '').trim() || '[非文本内容]';
+          if (!hasOriginal || oldText !== newText) {
+            const beforePreview = escapeHtml((hasOriginal ? oldText : '[无法获取原始内容]').slice(0, 1500));
+            const afterPreview = escapeHtml(newText.slice(0, 1500));
+            if (detail.thread_id && activeGroupId && inboxMode === 'topic') {
+              await tgCall(env, 'sendMessage', {
+                chat_id: activeGroupId,
+                message_thread_id: detail.thread_id,
+                text: `✏️ <b>访客修改了消息</b>\n\n<b>修改前：</b>\n<blockquote>${beforePreview}</blockquote>\n\n<b>修改后：</b>\n<blockquote>${afterPreview}</blockquote>`,
+                parse_mode: 'HTML',
+              }).catch(() => {});
+            } else if (inboxMode === 'dm') {
+              const ownerId = getOwnerChatId(env);
+              if (ownerId) {
+                const sentNotice = await tgCall(env, 'sendMessage', {
+                  chat_id: Number(ownerId),
+                  text: `✏️ <b>访客修改了消息</b>（${escapeHtml(detail.displayName)} · <code>${escapeHtml(uid)}</code>）\n\n<b>修改前：</b>\n<blockquote>${beforePreview}</blockquote>\n\n<b>修改后：</b>\n<blockquote>${afterPreview}</blockquote>`,
+                  parse_mode: 'HTML',
+                }).catch(() => null);
+                if (sentNotice?.result?.message_id) {
+                  await saveDmMessageMap(env, sentNotice.result.message_id, uid).catch(() => {});
+                }
+              }
+            }
+            await env.TOPIC_MAP.put(snapKey, newText.slice(0, 1500), { expirationTtl: 604800 }).catch(() => {});
           }
         }
       }

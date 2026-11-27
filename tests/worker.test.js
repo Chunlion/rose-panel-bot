@@ -9553,3 +9553,104 @@ describe('Cloudflare D1 Stage 3: visitors, atomic rate_limits, visit_seen & visi
     }
   });
 });
+
+describe('Custom owner controls: normal visitor edit notice & silent bidirectional /del', () => {
+  it('notifies admin with before/after diff on normal visitor edits and silently deletes visitor or admin messages via /del without notifying visitor', async () => {
+    const kv = createMemoryKV();
+    const env = {
+      TOPIC_MAP: kv,
+      BOT_TOKEN: '123:EDIT_DEL',
+      ADMIN_IDS: '10001',
+      SUPERGROUP_ID: '-100555666',
+    };
+    await kv.put('verified:96001', 'emoji:v1');
+    await upsertVisitorProfile(env, { id: 96001, first_name: 'Editor' }, { threadId: 88, incrementMsg: false });
+    await kv.put('thread:88', '96001');
+
+    const calls = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, init) => {
+      const method = String(url).split('/').pop();
+      const body = init?.body ? JSON.parse(init.body) : {};
+      calls.push({ method, body });
+      if (method === 'copyMessage') {
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 500 + calls.length } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 700 + calls.length } }), { status: 200 });
+    });
+
+    try {
+      // 1. Visitor sends message 401 -> copied to topic
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 401,
+            from: { id: 96001, first_name: 'Editor' },
+            chat: { id: 96001, type: 'private' },
+            text: '原价 100 元',
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      const topicCopy = calls.find((c) => c.method === 'copyMessage' && c.body.chat_id === '-100555666');
+      expect(topicCopy).toBeTruthy();
+
+      // 2. Visitor edits normal message 401 -> admin gets before/after diff, visitor gets nothing
+      calls.length = 0;
+      await handleTelegramUpdate(
+        {
+          edited_message: {
+            message_id: 401,
+            from: { id: 96001, first_name: 'Editor' },
+            chat: { id: 96001, type: 'private' },
+            text: '改口 50 元',
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      const editNotice = calls.find(
+        (c) => c.method === 'sendMessage' && c.body.chat_id === '-100555666' && c.body.message_thread_id === 88
+      );
+      expect(editNotice).toBeTruthy();
+      expect(editNotice.body.text).toContain('访客修改了消息');
+      expect(editNotice.body.text).toContain('原价 100 元');
+      expect(editNotice.body.text).toContain('改口 50 元');
+      expect(calls.some((c) => c.body?.chat_id === 96001)).toBe(false);
+
+      // 3. Admin quotes the copied visitor message in topic and sends /撤回 -> deletes both sides silently, NO notice to visitor
+      const hist = await getVisitorHistory(env, '96001');
+      const topicCopyId = hist.pmMessageIds[0].topicCopyId;
+      calls.length = 0;
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 801,
+            message_thread_id: 88,
+            from: { id: 10001, first_name: 'Owner' },
+            chat: { id: -100555666, type: 'supergroup' },
+            reply_to_message: { message_id: topicCopyId },
+            text: '/撤回',
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      expect(calls.some((c) => c.method === 'deleteMessage' && c.body.chat_id === 96001 && c.body.message_id === 401)).toBe(
+        true
+      );
+      expect(
+        calls.some(
+          (c) => c.method === 'deleteMessage' && c.body.chat_id === -100555666 && c.body.message_id === topicCopyId
+        )
+      ).toBe(true);
+      expect(calls.some((c) => c.method === 'deleteMessage' && c.body.chat_id === -100555666 && c.body.message_id === 801)).toBe(
+        true
+      );
+      expect(calls.some((c) => c.method === 'sendMessage' && c.body.chat_id === 96001)).toBe(false);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+});
