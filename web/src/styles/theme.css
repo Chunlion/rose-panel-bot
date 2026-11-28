@@ -20,23 +20,36 @@
   --shadow: 0 6px 24px rgba(var(--shadow-rgb), 0.06), 0 1px 3px rgba(var(--shadow-rgb), 0.04);
   --shadow-dock: 0 10px 34px rgba(var(--shadow-rgb), 0.13), 0 2px 8px rgba(var(--shadow-rgb), 0.06);
   --dock-bg: rgba(255, 255, 255, 0.96);
-  --dock-glass-bg: rgba(255, 255, 255, 0.14);
-  --dock-glass-border: rgba(255, 255, 255, 0.72);
+  --dock-glass-bg: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.22) 44%,
+    rgba(var(--accent-rgb), 0.1) 80%,
+    rgba(255, 255, 255, 0.48) 100%
+  );
+  --dock-glass-border: rgba(255, 255, 255, 0.86);
   --dock-glass-shadow:
-    0 6px 20px rgba(var(--shadow-rgb), 0.08),
-    0 0 0 0.5px rgba(var(--shadow-rgb), 0.09),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.38);
+    0 10px 28px rgba(var(--shadow-rgb), 0.14),
+    0 0 0 0.75px rgba(var(--accent-rgb), 0.18),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1.5px 3px rgba(var(--accent-rgb), 0.14);
+  --dock-glass-aura-a: rgba(var(--accent-rgb), 0.28);
+  --dock-glass-aura-b: rgba(var(--accent-rgb), 0.16);
   --dock-glass-item-color: var(--text);
   --dock-glass-item-halo:
     0 0 8px rgba(255, 255, 255, 0.96),
     0 1px 2px rgba(255, 255, 255, 0.92);
   --dock-glass-icon-halo: drop-shadow(0 0 4px rgba(255, 255, 255, 0.92));
-  --dock-glass-active-bg: rgba(255, 255, 255, 0.36);
+  --dock-glass-active-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.42) 100%
+  );
   --dock-glass-active-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    0 1px 4px rgba(var(--shadow-rgb), 0.08),
-    0 0 0 1px rgba(var(--accent-rgb), 0.18);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 2px rgba(var(--accent-rgb), 0.14),
+    0 2px 8px rgba(var(--shadow-rgb), 0.12),
+    0 0 0 0.75px rgba(var(--accent-rgb), 0.22);
   --green: #16935d;
   --green-soft: #e8f7f0;
   --amber: #c97a16;
@@ -74,22 +87,36 @@
   --shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
   --shadow-dock: 0 12px 36px rgba(0, 0, 0, 0.52);
   --dock-bg: rgba(31, 24, 27, 0.96);
-  --dock-glass-bg: rgba(255, 255, 255, 0.06);
-  --dock-glass-border: rgba(255, 255, 255, 0.18);
+  --dock-glass-bg: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.05) 46%,
+    rgba(var(--accent-rgb), 0.14) 84%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+  --dock-glass-border: rgba(255, 255, 255, 0.26);
   --dock-glass-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.38),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+    0 12px 32px rgba(0, 0, 0, 0.48),
+    0 0 0 0.75px rgba(var(--accent-rgb), 0.24),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1.5px 3px rgba(var(--accent-rgb), 0.18);
+  --dock-glass-aura-a: rgba(var(--accent-rgb), 0.32);
+  --dock-glass-aura-b: rgba(var(--accent-rgb), 0.18);
   --dock-glass-item-color: var(--text);
   --dock-glass-item-halo:
     0 1px 6px rgba(0, 0, 0, 0.9),
     0 0 3px rgba(0, 0, 0, 0.78);
   --dock-glass-icon-halo: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
-  --dock-glass-active-bg: rgba(255, 255, 255, 0.12);
+  --dock-glass-active-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(var(--accent-rgb), 0.22) 100%
+  );
   --dock-glass-active-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.26),
-    0 1px 6px rgba(0, 0, 0, 0.28),
-    0 0 0 1px rgba(255, 255, 255, 0.22);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 2px rgba(var(--accent-rgb), 0.2),
+    0 2px 10px rgba(0, 0, 0, 0.34),
+    0 0 0 0.75px rgba(255, 255, 255, 0.24);
   --green: #42c98d;
   --green-soft: rgba(66, 201, 141, 0.14);
   --amber: #f0a742;
@@ -1359,13 +1386,28 @@ select {
   color: var(--accent);
 }
 
-/* Clear Frosted Glass Dock variant — isolated ::before layer prevents iOS WKWebView backdrop collapse */
+/* Clear Frosted Liquid-Glass Dock variant — isolated ::before layer prevents iOS WKWebView backdrop collapse.
+   Soft internal prism layer (::after at z-index: -1, clipped to the exact pill shape) gives authentic liquid-glass
+   depth & tint even on wide/short pages with no cards behind the dock, without spilling any halo outside the pill. */
 [data-dock='glass'] .bottom-dock {
   background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border-color: transparent;
   box-shadow: none;
+  z-index: 1;
+}
+
+[data-dock='glass'] .bottom-dock::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 56% 110% at 20% 65%, var(--dock-glass-aura-a) 0%, transparent 72%),
+    radial-gradient(ellipse 52% 100% at 82% 35%, var(--dock-glass-aura-b) 0%, transparent 72%);
 }
 
 [data-dock='glass'] .bottom-dock::before {
@@ -1376,8 +1418,8 @@ select {
   z-index: 0;
   pointer-events: none;
   background: var(--dock-glass-bg);
-  backdrop-filter: blur(10px) saturate(160%);
-  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(185%) brightness(1.03);
+  -webkit-backdrop-filter: blur(14px) saturate(185%) brightness(1.03);
   border: 1px solid var(--dock-glass-border);
   box-shadow: var(--dock-glass-shadow);
   transform: translate3d(0, 0, 0);
