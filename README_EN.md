@@ -21,7 +21,7 @@
   <a href="#sponsor">🧧 Sponsors</a>
 </p>
 
-<sub><b>Zero-group Anti-Spam Telegram PM Bot where you chat, view stickers & send photos right inside the panel</b> — Native <b>iPhone Duo Foldable / iPad / Desktop Split-View</b> Layout · +400% Faster In-Panel Chat Sync + Full-History Pagination & Search on Cloudflare D1 · In-Panel Mini Vinyl Turntable (Auto >20MB Lossless DM Routing) & Optional Pixel Pets · Bespoke Vector Enamel Badges · Liquid-Glass Dock · 5-Layer Shield + 4 Verification Modes · <b>0.2-Second Personal Panel</b> on Cloudflare Workers Free Tier</sub>
+<sub><b>Zero-group Anti-Spam Telegram PM Bot where you chat, view stickers & send photos right inside the panel</b> — Native <b>iPhone Duo Foldable / iPad / Desktop Split-View</b> Layout · +400% Faster In-Panel Chat Sync + Full-History Pagination & Search on Cloudflare D1 · In-Panel Mini Vinyl Turntable (Auto >20MB Lossless DM Routing) & Optional Pixel Pets · Bespoke Vector Enamel Badges · Liquid-Glass Dock · 5-Layer Shield + 5 Verification Modes (incl. Zero-Key Curve Drag) · <b>0.2-Second Personal Panel</b> on Cloudflare Workers Free Tier</sub>
 
 </div>
 
@@ -131,20 +131,21 @@ Built for **iPhone Duo's unfolded inner canvas** (and equally crisp on iPad & de
 
 ---
 
-## <img src="docs/assets/stickers/rose.webp" width="24" height="24" align="absmiddle" /> 5-Layer Anti-Spam Architecture & 4 Verification Modes
+## <img src="docs/assets/stickers/rose.webp" width="24" height="24" align="absmiddle" /> 5-Layer Anti-Spam Architecture & 5 Verification Modes
 
 <div align="center">
-  <img src="docs/assets/shield-5layers-en.png" alt="RosePanel 5-Layer Anti-Spam Shield Mindmap: CAS Blacklist, Risk & De-Obfuscation, 4 Verification Modes + Honeypot, New-Visitor Probation & Review Queue, Post-Send Edit Guard" width="100%" />
+  <img src="docs/assets/shield-5layers-en.png" alt="RosePanel 5-Layer Anti-Spam Shield Mindmap: CAS Blacklist, Risk & De-Obfuscation, 5 Verification Modes + Honeypot, New-Visitor Probation & Review Queue, Post-Send Edit Guard" width="100%" />
 </div>
 
-Switch anytime inside **⚙️ Settings → 防骚扰验证 (Anti-Spam Verification)** (or disable verification for direct forwarding), with visual controls for **New Visitor Probation** (holds links, `@username` mentions, contact info, or forwarded messages from newly verified visitors for silent admin approval/ban with domain allowlists and ordered replay — zero message loss) and **6 grouped ad-phrase blocked keyword presets** (all off by default, toggle per phrase or add by group):
+Switch anytime inside **⚙️ Settings → 防骚扰验证 (Anti-Spam Verification)** (or disable verification for direct forwarding), with visual controls for **Zero-Key High-Risk Auto-Escalation**, **New Visitor Probation** (holds links, `@username` mentions, contact info, or forwarded messages from newly verified visitors for silent admin approval/ban with domain allowlists and ordered replay — zero message loss) and **6 grouped ad-phrase blocked keyword presets** (all off by default, toggle per phrase or add by group):
 
 | Mode | Experience & Mechanism | Anti-Abuse Protection |
 | :--- | :--- | :--- |
+| **〰️ Broken-Curve Drag (Zero-Key High Defense)** | 100% self-hosted on Workers with zero external APIs/keys: dynamically renders 1.5× Retina indexed PNGs of a multi-bend broken curve & draggable missing segment (auto thumb-lift on touch). **Auto-triggers on high-risk spam whenever Turnstile keys are not set** | Same-color/width decoy broken arcs + server-only target coordinates + server-side elapsed timing & drag sanity checks; D1 (`DB`) enforces strict cross-isolate atomic single-use nonces & failure budgets (KV-only is best-effort per-isolate) |
 | **🎭 Custom Sticker Quiz (Recommended)** | Use `/add` or the in-panel sticker pack picker to turn animated/static stickers into visual quizzes — **1s for humans** | Reshuffle on error (switches stickers in multi-quiz banks, re-randomizes button positions in single-quiz banks); auto-cleans sticker + honeypot & cooldown |
 | **🎯 Emoji Odd-One-Out / Pick (Default)** | 3×3 pure-icon inline grid alternating odd-one-out and semantic pick — **zero latency** | Reshuffles on first mistake; consecutive failures trigger silent cooldown (configurable) |
 | **📝 Local Quiz** | 2×2 local commonsense buttons, zero external calls | New question with reshuffled options on error + honeypot + silent cooldown |
-| **🛡️ CF Turnstile Strict Mode** | 1-tap escalation during raids; native Cloudflare Turnstile inside Telegram WebApp with server-side `siteverify` | Auto-falls back to Emoji mode if Turnstile keys aren't set |
+| **🛡️ CF Turnstile Strict Mode** | 1-tap escalation during raids; native Cloudflare Turnstile inside Telegram WebApp with server-side `siteverify` | Auto-falls back to self-hosted Broken-Curve Drag if Turnstile keys aren't set |
 
 - **Security & Performance**: Full Telegram `initData` HMAC-SHA256 verification; `<0.1ms` in-memory admin auth + single-key overview cache (2 KV reads, 0 `KV.list` on normal load); `BOT_TOKEN` never touches the frontend.
 

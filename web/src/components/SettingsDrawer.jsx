@@ -1205,10 +1205,8 @@ export default function SettingsDrawer({
                             onClick={() => updateAppearance({ themePreset: preset.id })}
                           >
                             <span
-                              className="theme-swatch-dot"
-                              style={{
-                                background: `linear-gradient(145deg, ${preset.swatch} 55%, ${preset.swatchSoft} 100%)`,
-                              }}
+                              className={`theme-swatch-dot ${preset.patternClass || ''}`}
+                              style={{ '--sw': preset.swatch, '--sw-soft': preset.swatchSoft }}
                             >
                               {selected && <Check size={13} color="#fff" strokeWidth={2.6} />}
                             </span>
@@ -2544,6 +2542,7 @@ export default function SettingsDrawer({
                     label: '🎭 表情包看图猜题',
                     desc: `已录 ${(draft.pmBot.stickerChallenges || []).length} 题`,
                   },
+                  { id: 'curve_drag', label: '〰️ 曲线缺口拖拽', desc: '免 Key 高防推荐' },
                   { id: 'quiz', label: '📝 常识题库', desc: '0延迟四选一' },
                   { id: 'turnstile', label: '🛡️ CF Turnstile', desc: '严格防扫号' },
                   { id: 'off', label: '关闭验证', desc: '直接转发' },
@@ -2569,10 +2568,7 @@ export default function SettingsDrawer({
                 })}
               </div>
 
-              {(draft.pmBot.verificationMode === 'sticker_quiz' ||
-                (draft.pmBot.verificationMode === 'turnstile' &&
-                  !draft.pmBot.turnstileReady &&
-                  (draft.pmBot.stickerChallenges || []).length > 0)) && (
+              {draft.pmBot.verificationMode === 'sticker_quiz' && (
                 <div
                   style={{
                     background: 'var(--bg-subtle)',
@@ -2769,6 +2765,22 @@ export default function SettingsDrawer({
                 </div>
               )}
 
+              {draft.pmBot.verificationMode === 'curve_drag' && (
+                <div
+                  style={{
+                    fontSize: 12,
+                    padding: '8px 10px',
+                    borderRadius: 12,
+                    marginBottom: 10,
+                    background: 'var(--green-soft)',
+                    color: 'var(--green)',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  ✅ 本地 Workers 自托管曲线缺口拖拽已就绪：100% 站内出题免第三方密钥，陌生人需把弯曲片段拖进缺口拼合（绑定 D1 时支持原子防并发，连错自动冷却）。
+                </div>
+              )}
+
               {draft.pmBot.verificationMode === 'turnstile' && (
                 <div
                   style={{
@@ -2782,7 +2794,7 @@ export default function SettingsDrawer({
                 >
                   {draft.pmBot.turnstileReady
                     ? '✅ 已检测到 Cloudflare Turnstile 密钥，严格模式就绪！'
-                    : '⚠️ 尚未配置 TURNSTILE_SITE_KEY / TURNSTILE_SECRET，未配置前将自动回退至 Emoji 点选。'}
+                    : '⚠️ 尚未配置 TURNSTILE_SITE_KEY / TURNSTILE_SECRET，未配置前将自动回退至本地曲线缺口拖拽验证。'}
                 </div>
               )}
 
@@ -2920,22 +2932,17 @@ export default function SettingsDrawer({
 
                 <div className="list-row">
                   <div className="row-main">
-                    <div className="row-title" style={{ fontSize: 13 }}>高危广告自动升级 CF Turnstile</div>
+                    <div className="row-title" style={{ fontSize: 13 }}>高危广告自动升级强验证</div>
                     <div className="row-desc wrap">
                       {draft.pmBot.turnstileReady
-                        ? '检测到转发、外链、首条图片、零宽混淆或广告昵称自动拉高验证等级'
-                        : '需先在 Cloudflare 环境变量配置 TURNSTILE_SITE_KEY 与 TURNSTILE_SECRET 后生效'}
+                        ? '检测到转发、外链、首条图片、零宽混淆或广告昵称自动升级为 CF Turnstile 核验'
+                        : '检测到转发、外链、首条图片、零宽混淆或广告昵称自动升级为本地曲线缺口拖拽（免 Key；配好 Turnstile 密钥后自动切至 Turnstile）'}
                     </div>
                   </div>
                   <button
                     type="button"
-                    disabled={!draft.pmBot.turnstileReady}
-                    className={`switch ${draft.pmBot.turnstileReady && draft.pmBot.smartEscalation !== false ? 'on' : ''}`}
-                    style={!draft.pmBot.turnstileReady ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
-                    onClick={() => {
-                      if (!draft.pmBot.turnstileReady) return;
-                      updateField('pmBot', 'smartEscalation', draft.pmBot.smartEscalation === false);
-                    }}
+                    className={`switch ${draft.pmBot.smartEscalation !== false ? 'on' : ''}`}
+                    onClick={() => updateField('pmBot', 'smartEscalation', draft.pmBot.smartEscalation === false)}
                   >
                     <span className="switch-knob" />
                   </button>

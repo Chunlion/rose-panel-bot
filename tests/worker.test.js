@@ -37,6 +37,7 @@ import {
   buildVisitorCardText,
   checkRateLimit,
   completeTurnstileVerification,
+  completeWebAppVerification,
   ensureWebhookReactionSubscription,
   extractMusicTrackFromMessage,
   formatSafeReviewPreviewHtml,
@@ -100,6 +101,16 @@ import {
   resolveAudioMimeType,
 } from '../src/worker/telegram.js';
 import { renderTurnstileVerifyPage } from '../src/worker/turnstile.js';
+import {
+  CURVE_BOARD_H,
+  CURVE_BOARD_W,
+  CURVE_MAX_REFRESHES,
+  CURVE_MIN_SERVER_MS,
+  CURVE_TOLERANCE_PX,
+  generateCurveChallenge,
+  renderCurveVerifyPage,
+  validateCurveSubmission,
+} from '../src/worker/curveCaptcha.js';
 import { checkLatestRelease, compareSemver, syncForkWithUpstream } from '../src/worker/updater.js';
 import { APP_VERSION } from '../src/worker/version.js';
 import {
@@ -11075,4 +11086,534 @@ describe('In-panel signed music streaming proxy & Pixel Pet UI config', () => {
     expect(p500.progressText).toBe(`${p500.current}/500`);
     expect(eb).toMatchObject({ unlocked: false, progressPct: 0, progressText: '05:00-08:30' });
   });
+});
+
+describe('Self-hosted Broken-Curve Drag-to-Connect Verification (v2.3.0)', () => {
+  function buildHumanTrail(startX, startY, dropX, dropY, durationMs = 1100, steps = 12) {
+    const trail = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const arc = Math.sin(t * Math.PI) * 6;
+      const x = Math.round((startX + (dropX - startX) * t + arc * 0.4) * 10) / 10;
+      const y = Math.round((startY + (dropY - startY) * t - arc) * 10) / 10;
+      trail.push([x, y, Math.round(t * durationMs)]);
+    }
+    return trail;
+  }
+
+  it('generates valid indexed-color PNGs within CPU budget without leaking target coordinates', async () => {
+    await generateCurveChallenge(); // JIT warmup
+    const samples = [];
+    const t0 = performance.now();
+    for (let i = 0; i < 6; i += 1) {
+      samples.push(await generateCurveChallenge({ nowMs: 1700000000000 + i }));
+    }
+    const avgMs = (performance.now() - t0) / samples.length;
+    expect(avgMs).toBeLessThan(15);
+
+    for (const s of samples) {
+      expect(s.client.bgDataUrl.startsWith('data:image/png;base64,iVBORw0KGgo')).toBe(true);
+      expect(s.client.pieceDataUrl.startsWith('data:image/png;base64,iVBORw0KGgo')).toBe(true);
+      expect(s.client.boardW).toBe(CURVE_BOARD_W);
+      expect(s.client.boardH).toBe(CURVE_BOARD_H);
+      // Edge-gesture safe margins
+      expect(s.client.startX).toBeGreaterThanOrEqual(24);
+      expect(s.client.startX + s.client.pieceW).toBeLessThanOrEqual(CURVE_BOARD_W - 24);
+      // Secret target coordinates must never appear in client payload
+      expect(s.client).not.toHaveProperty('targetX');
+      expect(s.client).not.toHaveProperty('targetY');
+      expect(s.client).not.toHaveProperty('servedAt');
+    }
+
+    const htmlRes = renderCurveVerifyPage({
+      verifyId: 'vid_curve_1',
+      puzzle: samples[0].client,
+      attemptsLeft: 2,
+      refreshesLeft: CURVE_MAX_REFRESHES,
+      verifiedDays: 30,
+      escalated: true,
+    });
+    expect(htmlRes.status).toBe(200);
+    const html = await htmlRes.text();
+    expect(html).toContain('拖动补全缺口曲线');
+    expect(html).toContain('disableVerticalSwipes');
+    expect(html).not.toContain('targetX');
+    expect(html).not.toContain('targetY');
+  });
+
+  it('validates geometric accuracy, server elapsed time, and anti-teleport drag trajectory', async () => {
+    const servedAt = 1700000000000;
+    const { secret } = await generateCurveChallenge({ nowMs: servedAt });
+    const goodTrail = buildHumanTrail(secret.startX, secret.startY, secret.targetX + 5, secret.targetY - 4, 1200);
+
+    // Valid drop within tolerance after server wait
+    const okRes = validateCurveSubmission(
+      secret,
+      { dropX: secret.targetX + 5, dropY: secret.targetY - 4, durationMs: 1200, trail: goodTrail },
+      servedAt + CURVE_MIN_SERVER_MS + 400
+    );
+    expect(okRes.ok).toBe(true);
+
+    // Too fast according to server clock (even with forged durationMs!)
+    const fastRes = validateCurveSubmission(
+      secret,
+      { dropX: secret.targetX, dropY: secret.targetY, durationMs: 2000, trail: goodTrail },
+      servedAt + 200
+    );
+    expect(fastRes.ok).toBe(false);
+    expect(fastRes.code).toBe('too_fast');
+
+    // Off-target drop beyond tolerance
+    const missX = secret.targetX + CURVE_TOLERANCE_PX + 12;
+    const missTrail = buildHumanTrail(secret.startX, secret.startY, missX, secret.targetY, 1100);
+    const missRes = validateCurveSubmission(
+      secret,
+      { dropX: missX, dropY: secret.targetY, durationMs: 1100, trail: missTrail },
+      servedAt + 2000
+    );
+    expect(missRes.ok).toBe(false);
+    expect(missRes.code).toBe('missed');
+
+    // Single-step teleport bot payload rejected
+    const teleportTrail = [
+      [secret.startX, secret.startY, 0],
+      [secret.startX, secret.startY, 100],
+      [secret.startX, secret.startY, 200],
+      [secret.startX, secret.startY, 300],
+      [secret.targetX, secret.targetY, 500],
+    ];
+    const tpRes = validateCurveSubmission(
+      secret,
+      { dropX: secret.targetX, dropY: secret.targetY, durationMs: 500, trail: teleportTrail },
+      servedAt + 2000
+    );
+    expect(tpRes.ok).toBe(false);
+    expect(tpRes.code).toBe('teleport');
+  });
+
+  it('persists curve_drag mode, auto-escalates high-risk spam to curve_drag without Turnstile keys, and preserves escalation across /start', async () => {
+    const kv = createMemoryKV();
+    const env = {
+      TOPIC_MAP: kv,
+      BOT_TOKEN: '123456:CURVE_ESC_BOT',
+      ADMIN_IDS: '10001',
+      SUPERGROUP_ID: '-100999',
+    };
+
+    // Persist curve_drag in Settings
+    const saved = await savePanelConfig(env, { pmBot: { verificationMode: 'curve_drag', enableCasCheck: false } });
+    expect(saved.pmBot.verificationMode).toBe('curve_drag');
+    expect(saved.pmBot.enableVerification).toBe(true);
+
+    // Switch back to emoji (default) with smartEscalation ON and NO Turnstile keys
+    await savePanelConfig(env, {
+      pmBot: { verificationMode: 'emoji', smartEscalation: true, enableCasCheck: false },
+    });
+
+    const tgCalls = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, opts) => {
+      const method = String(url).split('/').pop();
+      const body = opts?.body ? JSON.parse(opts.body) : {};
+      tgCalls.push({ method, body });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 900 + tgCalls.length } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    try {
+      // 1. Clean normal message still gets 0-latency emoji mode
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 1,
+            from: { id: 81001, first_name: 'CleanUser' },
+            chat: { id: 81001, type: 'private' },
+            text: '你好，想咨询一下项目',
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      const cleanId = await kv.get('user_challenge:81001');
+      const cleanState = JSON.parse(await kv.get(`chal:${cleanId}`));
+      expect(cleanState.mode).toBe('emoji');
+      expect(cleanState.escalated).toBe(false);
+
+      // 2. High-risk message (contains external link) auto-escalates to zero-key curve_drag
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 2,
+            from: { id: 81002, first_name: 'SpamBot' },
+            chat: { id: 81002, type: 'private' },
+            text: '快来看 https://promo.example.com 领取福利',
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      const riskId = await kv.get('user_challenge:81002');
+      const riskState = JSON.parse(await kv.get(`chal:${riskId}`));
+      expect(riskState.mode).toBe('curve_drag');
+      expect(riskState.escalated).toBe(true);
+      // Lazy generation: puzzle PNG is NOT generated inside the webhook
+      expect(riskState.curvePuzzle).toBeUndefined();
+
+      // 3. Re-sending /start must NOT downgrade an escalated curve_drag session back to emoji
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 3,
+            from: { id: 81002, first_name: 'SpamBot' },
+            chat: { id: 81002, type: 'private' },
+            text: '/start',
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      const refreshedId = await kv.get('user_challenge:81002');
+      const refreshedState = JSON.parse(await kv.get(`chal:${refreshedId}`));
+      expect(refreshedState.mode).toBe('curve_drag');
+      expect(refreshedState.escalated).toBe(true);
+
+      // 4. Turnstile selected without keys falls back cleanly to self-hosted curve_drag
+      await savePanelConfig(env, { pmBot: { verificationMode: 'turnstile', enableCasCheck: false } });
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 4,
+            from: { id: 81003, first_name: 'NoKeyFallback' },
+            chat: { id: 81003, type: 'private' },
+            text: 'hello',
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      const fbId = await kv.get('user_challenge:81003');
+      const fbState = JSON.parse(await kv.get(`chal:${fbId}`));
+      expect(fbState.mode).toBe('curve_drag');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it.each(['kv', 'd1'])(
+    'enforces initData binding, atomic single-use nonce, refresh caps, failure cooldown, and idempotent completion [%s]',
+    async (storageMode) => {
+      const kv = createMemoryKV();
+      const db = storageMode === 'd1' ? createD1Shim() : undefined;
+      const botToken = `123456:CURVE_${storageMode.toUpperCase()}`;
+      const env = {
+        TOPIC_MAP: kv,
+        ...(db ? { DB: db } : {}),
+        BOT_TOKEN: botToken,
+        ADMIN_IDS: '10001',
+      };
+      await savePanelConfig(env, {
+        pmBot: {
+          verificationMode: 'curve_drag',
+          maxVerifyFailures: 2,
+          cooldownMinutes: 10,
+          enableCasCheck: false,
+        },
+      });
+
+      const tgCalls = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, opts) => {
+        const method = String(url).split('/').pop();
+        const body = opts?.body ? JSON.parse(opts.body) : {};
+        tgCalls.push({ method, body });
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 1200 + tgCalls.length } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      });
+
+      try {
+        // Trigger challenge for visitor 82001
+        await handleTelegramUpdate(
+          {
+            message: {
+              message_id: 50,
+              from: { id: 82001, first_name: 'CurveGuest' },
+              chat: { id: 82001, type: 'private' },
+              text: '你好，我想发一条私信',
+            },
+          },
+          env,
+          'https://panel.test'
+        );
+        const vid = await kv.get('user_challenge:82001');
+        expect(vid).toBeTruthy();
+
+        // 1. Open GET /verify?vid=... -> lazily creates dedicated `curve:<vid>` & renders HTML
+        const pageRes = await worker.fetch(new Request(`https://panel.test/verify?vid=${vid}`), env);
+        expect(pageRes.status).toBe(200);
+        const pageHtml = await pageRes.text();
+        expect(pageHtml).toContain('拖动补全缺口曲线');
+        expect(pageHtml).toContain('tgWebAppData');
+        expect(pageHtml).not.toContain('targetX');
+
+        const curve1 = JSON.parse(await kv.get(`curve:${vid}`));
+        expect(curve1.secret?.nonce).toBeTruthy();
+
+        const validInit = await signInitData(
+          { auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id: 82001, first_name: 'CurveGuest' }) },
+          botToken
+        );
+        const wrongUserInit = await signInitData(
+          { auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id: 99999, first_name: 'Attacker' }) },
+          botToken
+        );
+
+        // 2. Reject missing initData (401) and wrong user initData (403)
+        const noAuthRes = await worker.fetch(
+          new Request('https://panel.test/verify-submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ verifyId: vid, puzzleNonce: curve1.secret.nonce }),
+          }),
+          env
+        );
+        expect(noAuthRes.status).toBe(401);
+
+        const wrongUserRes = await worker.fetch(
+          new Request('https://panel.test/verify-submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': wrongUserInit },
+            body: JSON.stringify({ verifyId: vid, puzzleNonce: curve1.secret.nonce }),
+          }),
+          env
+        );
+        expect(wrongUserRes.status).toBe(403);
+
+        // 3. Refresh writes ONLY `curve:<vid>` (never clobbers `chal:<vid>`), rotates nonce & tracks count
+        const refRes = await worker.fetch(
+          new Request('https://panel.test/verify-refresh', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': validInit },
+            body: JSON.stringify({ verifyId: vid }),
+          }),
+          env
+        );
+        expect(refRes.status).toBe(200);
+        const refData = await refRes.json();
+        expect(refData.ok).toBe(true);
+        expect(refData.puzzle.nonce).not.toBe(curve1.secret.nonce);
+        expect(refData.refreshesLeft).toBe(CURVE_MAX_REFRESHES - 1);
+
+        // 4. First missed attempt -> increments failures, rotates `curve:<vid>`, keeps session alive
+        const curveAfterRef = JSON.parse(await kv.get(`curve:${vid}`));
+        // Backdate servedAt so elapsed check passes
+        curveAfterRef.secret.servedAt = Date.now() - 2500;
+        await kv.put(`curve:${vid}`, JSON.stringify(curveAfterRef));
+
+        const badX = Math.max(10, (curveAfterRef.secret.targetX + 80) % 240);
+        const badTrail = buildHumanTrail(
+          curveAfterRef.secret.startX,
+          curveAfterRef.secret.startY,
+          badX,
+          curveAfterRef.secret.targetY,
+          950
+        );
+        const [missRes1, parallelReplayRes] = await Promise.all([
+          worker.fetch(
+            new Request('https://panel.test/verify-submit', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': validInit },
+              body: JSON.stringify({
+                verifyId: vid,
+                puzzleNonce: curveAfterRef.secret.nonce,
+                dropX: badX,
+                dropY: curveAfterRef.secret.targetY,
+                durationMs: 950,
+                trail: badTrail,
+              }),
+            }),
+            env
+          ),
+          // Concurrent parallel guess using the EXACT same nonce must be rejected with 409
+          worker.fetch(
+            new Request('https://panel.test/verify-submit', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': validInit },
+              body: JSON.stringify({
+                verifyId: vid,
+                puzzleNonce: curveAfterRef.secret.nonce,
+                dropX: badX,
+                dropY: curveAfterRef.secret.targetY,
+                durationMs: 950,
+                trail: badTrail,
+              }),
+            }),
+            env
+          ),
+        ]);
+        const statuses = [missRes1.status, parallelReplayRes.status].sort();
+        expect(statuses).toEqual([403, 409]);
+        const missJson = await (missRes1.status === 403 ? missRes1 : parallelReplayRes).json();
+        expect(missJson.locked).toBe(false);
+        expect(missJson.attemptsLeft).toBe(1);
+        expect(missJson.nextPuzzle?.nonce).toBeTruthy();
+
+        // 5. Solve on 2nd attempt -> marks verified & replays pending message ONCE
+        const stateBeforeWin = JSON.parse(await kv.get(`chal:${vid}`));
+        const curveBeforeWin = JSON.parse(await kv.get(`curve:${vid}`));
+        expect(stateBeforeWin.failures).toBe(1);
+        expect(curveBeforeWin.refreshCount).toBe(1);
+        curveBeforeWin.secret.servedAt = Date.now() - 2500;
+        await kv.put(`curve:${vid}`, JSON.stringify(curveBeforeWin));
+
+        const winTrail = buildHumanTrail(
+          curveBeforeWin.secret.startX,
+          curveBeforeWin.secret.startY,
+          curveBeforeWin.secret.targetX + 3,
+          curveBeforeWin.secret.targetY - 2,
+          1150
+        );
+        const winRes = await worker.fetch(
+          new Request('https://panel.test/verify-submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': validInit },
+            body: JSON.stringify({
+              verifyId: vid,
+              puzzleNonce: curveBeforeWin.secret.nonce,
+              dropX: curveBeforeWin.secret.targetX + 3,
+              dropY: curveBeforeWin.secret.targetY - 2,
+              durationMs: 1150,
+              trail: winTrail,
+            }),
+          }),
+          env
+        );
+        expect(winRes.status).toBe(200);
+        expect(await kv.get('verified:82001')).toBe('curve_drag:v1');
+        expect(await kv.get(`chal:${vid}`)).toBeNull();
+        expect(await kv.get(`curve:${vid}`)).toBeNull();
+
+        // 6. Test maxVerifyFailures lockout cooldown AND refreshCount carry-over across /start (82002)
+        await handleTelegramUpdate(
+          {
+            message: {
+              message_id: 60,
+              from: { id: 82002, first_name: 'FailGuest' },
+              chat: { id: 82002, type: 'private' },
+              text: 'test lock',
+            },
+          },
+          env,
+          'https://panel.test'
+        );
+        let vid2 = await kv.get('user_challenge:82002');
+        await worker.fetch(new Request(`https://panel.test/verify?vid=${vid2}`), env);
+        const init2 = await signInitData(
+          { auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id: 82002, first_name: 'FailGuest' }) },
+          botToken
+        );
+        // Burn 2 refreshes, then /start -> carried refreshCount must stay 2 (not reset to 0!)
+        for (let r = 0; r < 2; r += 1) {
+          const rf = await worker.fetch(
+            new Request('https://panel.test/verify-refresh', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': init2 },
+              body: JSON.stringify({ verifyId: vid2 }),
+            }),
+            env
+          );
+          expect(rf.status).toBe(200);
+        }
+        await handleTelegramUpdate(
+          {
+            message: {
+              message_id: 61,
+              from: { id: 82002, first_name: 'FailGuest' },
+              chat: { id: 82002, type: 'private' },
+              text: '/start',
+            },
+          },
+          env,
+          'https://panel.test'
+        );
+        vid2 = await kv.get('user_challenge:82002');
+        expect(JSON.parse(await kv.get(`chal:${vid2}`)).refreshCount).toBe(2);
+        await worker.fetch(new Request(`https://panel.test/verify?vid=${vid2}`), env);
+
+        let lastFailJson;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const cs = JSON.parse(await kv.get(`curve:${vid2}`));
+          cs.secret.servedAt = Date.now() - 2500;
+          await kv.put(`curve:${vid2}`, JSON.stringify(cs));
+          const wrongX = (cs.secret.targetX + 90) % 240;
+          const r = await worker.fetch(
+            new Request('https://panel.test/verify-submit', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': init2 },
+              body: JSON.stringify({
+                verifyId: vid2,
+                puzzleNonce: cs.secret.nonce,
+                dropX: wrongX,
+                dropY: cs.secret.targetY,
+                durationMs: 900,
+                trail: buildHumanTrail(cs.secret.startX, cs.secret.startY, wrongX, cs.secret.targetY, 900),
+              }),
+            }),
+            env
+          );
+          expect(r.status).toBe(403);
+          lastFailJson = await r.json();
+        }
+        expect(lastFailJson.locked).toBe(true);
+        expect(await kv.get('verify_cool:82002')).toBe('1');
+        expect(await kv.get(`chal:${vid2}`)).toBeNull();
+        expect(await kv.get(`curve:${vid2}`)).toBeNull();
+
+        // 7. Reject Turnstile token submission when challenge mode is not 'turnstile'
+        await kv.put(
+          'chal:emoji_only',
+          JSON.stringify({ mode: 'emoji', userId: '82004', user: { id: 82004, first_name: 'E' }, pending: [] })
+        );
+        const init4 = await signInitData(
+          { auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id: 82004, first_name: 'E' }) },
+          botToken
+        );
+        const mismatchRes = await worker.fetch(
+          new Request('https://panel.test/verify-submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': init4 },
+            body: JSON.stringify({ verifyId: 'emoji_only', token: 'fake_turnstile_token' }),
+          }),
+          { ...env, TURNSTILE_SECRET: 'ts_sec' }
+        );
+        expect(mismatchRes.status).toBe(400);
+
+        // 8. Concurrent double completion on completeWebAppVerification replays pending messages at most ONCE
+        const chalDouble = {
+          mode: 'turnstile',
+          userId: '82003',
+          user: { id: 82003, first_name: 'DoubleSub' },
+          challengeChatId: 82003,
+          challengeMessageId: 777,
+          pending: [{ chatId: 82003, messageId: 77, preview: 'hi once', text: 'hi once' }],
+        };
+        await kv.put('chal:double_vid', JSON.stringify(chalDouble));
+        const beforeCalls = tgCalls.length;
+        const [d1, d2] = await Promise.all([
+          completeWebAppVerification(env, 'https://panel.test', 'double_vid', { method: 'turnstile' }),
+          completeWebAppVerification(env, 'https://panel.test', 'double_vid', { method: 'turnstile' }),
+        ]);
+        expect(d1.ok).toBe(true);
+        expect(d2.ok).toBe(true);
+        expect([d1.alreadyCompleted, d2.alreadyCompleted].filter(Boolean)).toHaveLength(1);
+        const ownerPushes = tgCalls
+          .slice(beforeCalls)
+          .filter((c) => c.method === 'copyMessage' && String(c.body.chat_id) === '10001');
+        expect(ownerPushes).toHaveLength(1);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    }
+  );
 });

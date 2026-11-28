@@ -242,7 +242,7 @@ export const DEFAULT_CONFIG = {
   },
   pmBot: {
     enableVerification: true,
-    verificationMode: 'emoji', // emoji | sticker_quiz | quiz | turnstile | off
+    verificationMode: 'emoji', // emoji | sticker_quiz | quiz | curve_drag | turnstile | off
     maxVerifyFailures: 2,
     cooldownMinutes: 10,
     enableCasCheck: true,
@@ -874,7 +874,7 @@ export async function savePanelConfig(env, nextConfig) {
     );
     merged.community.streakStepBonus = Math.min(Math.max(Number(merged.community.streakStepBonus) || 0, 0), 100);
     merged.community.streakMaxBonus = Math.min(Math.max(Number(merged.community.streakMaxBonus) || 0, 0), 500);
-    if (!['emoji', 'sticker_quiz', 'quiz', 'turnstile', 'off'].includes(merged.pmBot.verificationMode)) {
+    if (!['emoji', 'sticker_quiz', 'quiz', 'curve_drag', 'turnstile', 'off'].includes(merged.pmBot.verificationMode)) {
       merged.pmBot.verificationMode = merged.pmBot.enableVerification ? 'emoji' : 'off';
     }
     merged.pmBot.enableVerification = merged.pmBot.verificationMode !== 'off';

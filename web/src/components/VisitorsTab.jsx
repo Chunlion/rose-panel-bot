@@ -1259,31 +1259,33 @@ export default function VisitorsTab({
           )}
 
           <div className="search-filter-row">
-            <select
-              className="input search-visitor-select"
-              aria-label="按访客筛选"
-              value={msgUidFilter}
-              onChange={(e) => {
-                const nextUid = e.target.value;
-                setMsgUidFilter(nextUid);
-                const found = visitors.find((v) => String(v.userId) === nextUid);
-                setMsgUidLabel(found ? found.displayName : '');
-                if (msgHasSearched && msgQuery.trim()) {
-                  runMessageSearch({ append: false, uidOverride: nextUid });
-                }
-              }}
-            >
-              <option value="">全部访客</option>
-              {msgUidFilter && !visitors.some((v) => String(v.userId) === msgUidFilter) && (
-                <option value={msgUidFilter}>{msgUidLabel || `UID ${msgUidFilter}`}</option>
-              )}
-              {visitors.map((v) => (
-                <option key={v.userId} value={v.userId}>
-                  {v.displayName}
-                  {v.username ? ` (@${v.username})` : ''}
-                </option>
-              ))}
-            </select>
+            <span className="select-wrap">
+              <select
+                className="input search-visitor-select"
+                aria-label="按访客筛选"
+                value={msgUidFilter}
+                onChange={(e) => {
+                  const nextUid = e.target.value;
+                  setMsgUidFilter(nextUid);
+                  const found = visitors.find((v) => String(v.userId) === nextUid);
+                  setMsgUidLabel(found ? found.displayName : '');
+                  if (msgHasSearched && msgQuery.trim()) {
+                    runMessageSearch({ append: false, uidOverride: nextUid });
+                  }
+                }}
+              >
+                <option value="">全部访客</option>
+                {msgUidFilter && !visitors.some((v) => String(v.userId) === msgUidFilter) && (
+                  <option value={msgUidFilter}>{msgUidLabel || `UID ${msgUidFilter}`}</option>
+                )}
+                {visitors.map((v) => (
+                  <option key={v.userId} value={v.userId}>
+                    {v.displayName}
+                    {v.username ? ` (@${v.username})` : ''}
+                  </option>
+                ))}
+              </select>
+            </span>
             {msgUidFilter && (
               <button
                 type="button"

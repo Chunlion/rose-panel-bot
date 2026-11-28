@@ -66,6 +66,7 @@ import {
   upsertVisitorProfile,
 } from './visitors.js';
 import { TOPIC_MSG_MAP_PREFIX, TOPIC_MSG_MAP_TTL_SECONDS, getStore } from './store/index.js';
+import { claimInIsolate, generateCurveChallenge } from './curveCaptcha.js';
 
 export { TOPIC_MSG_MAP_PREFIX, TOPIC_MSG_MAP_TTL_SECONDS };
 export const WEBHOOK_UPDATES_REV_KEY = 'webhook:updates_rev';
@@ -1078,19 +1079,48 @@ async function flushPendingMessages(env, requestOrigin, state, config = null) {
 }
 
 /**
- * Completes a Cloudflare Turnstile strict verification session from `/verify-submit`.
+ * Atomically claims a single-use verification key (nonce or session completion).
+ * - On D1 (`env.DB` bound): uses SQLite atomic `INSERT ... ON CONFLICT DO UPDATE ... RETURNING count` (`limit = 1`),
+ *   giving strict cross-isolate single-use guarantees.
+ * - On KV-only deployments: combines synchronous in-isolate burst protection with KV rate-limit writes (best-effort
+ *   across isolates due to Workers KV eventual consistency; bind D1 for strict cross-isolate atomicity).
  */
-export async function completeTurnstileVerification(env, requestOrigin, verifyId) {
+export async function claimVerifyOnce(env, claimKey, ttlSec = 600) {
+  const cleanKey = String(claimKey || '').trim();
+  if (!cleanKey) return false;
+  const scopeObj = env?.DB || env?.TOPIC_MAP || null;
+  if (!claimInIsolate(cleanKey, ttlSec * 1000, Date.now(), scopeObj)) {
+    return false;
+  }
+  const store = getStore(env);
+  if (store?.checkRateLimit) {
+    return await store.checkRateLimit(cleanKey, 1, ttlSec);
+  }
+  return true;
+}
+
+/**
+ * Completes a WebApp strict verification session (Cloudflare Turnstile or self-hosted curve drag)
+ * from `/verify-submit`. Writes `verified:<uid>` (idempotent) before taking the atomic single-use
+ * completion claim so a partial KV failure never traps a user as "alreadyCompleted", while racing
+ * double-submits can never replay pending messages twice.
+ */
+export async function completeWebAppVerification(env, requestOrigin, verifyId, options = {}) {
   const state = await safeGetJSON(env.TOPIC_MAP, `chal:${verifyId}`, null);
   if (!state) {
     return { ok: false, error: '验证会话已过期，请重新发送消息' };
   }
+
+  const method = options.method === 'curve_drag' || state.mode === 'curve_drag' ? 'curve_drag' : 'turnstile';
+  const methodLabel = method === 'curve_drag' ? '曲线缺口人机验证' : 'Cloudflare 人机验证';
+  const verifiedValue = method === 'curve_drag' ? 'curve_drag:v1' : 'turnstile:v1';
+
   const config = await loadPanelConfig(env);
   const ttlDays = Math.max(1, Number(config.pmBot.verifiedDays || 30));
   const hasPending = Array.isArray(state.pending) && state.pending.length > 0;
   const doneText = hasPending
-    ? '✅ <b>Cloudflare 人机验证已通过！</b>您的消息已自动送达给主人，请耐心等待回复（也可继续直接打字补充）🌸'
-    : '✅ <b>Cloudflare 人机验证已通过！</b>\n\n现在您可以直接在下方输入框打字（或发图片 / 语音）给主人留言啦 🌸';
+    ? `✅ <b>${methodLabel}已通过！</b>您的消息已自动送达给主人，请耐心等待回复（也可继续直接打字补充）🌸`
+    : `✅ <b>${methodLabel}已通过！</b>\n\n现在您可以直接在下方输入框打字（或发图片 / 语音）给主人留言啦 🌸`;
   const doneMarkup =
     !hasPending && config.pmBot.showPanelButtonInWelcome !== false
       ? { inline_keyboard: [[buildPanelButton(env, requestOrigin, '✨ 查看个人面板', { isGroup: false })]] }
@@ -1098,15 +1128,24 @@ export async function completeTurnstileVerification(env, requestOrigin, verifyId
 
   const prevVerified = await env.TOPIC_MAP.get(`verified:${state.userId}`);
   if (prevVerified !== 'trusted') {
-    await env.TOPIC_MAP.put(`verified:${state.userId}`, 'turnstile:v1', { expirationTtl: ttlDays * 86400 });
+    await env.TOPIC_MAP.put(`verified:${state.userId}`, verifiedValue, { expirationTtl: ttlDays * 86400 });
     await startVisitorProbation(env, state.userId, config, { prevVerified });
     await invalidateVisitorSummaryCache(env).catch(() => {});
   }
   await env.TOPIC_MAP.delete(`needs_verify:${state.userId}`);
-  await env.TOPIC_MAP.delete(`chal:${verifyId}`);
-  await env.TOPIC_MAP.delete(`user_challenge:${state.userId}`);
   await env.TOPIC_MAP.delete(`verify_cool:${state.userId}`);
   await env.TOPIC_MAP.delete(`verify_cool_hint:${state.userId}`);
+
+  // Take atomic completion claim ONLY after visitor is safely marked verified, right before
+  // deleting challenge state and replaying pending messages exactly once.
+  const claimed = await claimVerifyOnce(env, `vclaim:done:${verifyId}`, 600);
+  if (!claimed) {
+    return { ok: true, alreadyCompleted: true };
+  }
+
+  await env.TOPIC_MAP.delete(`chal:${verifyId}`);
+  await env.TOPIC_MAP.delete(`curve:${verifyId}`);
+  await env.TOPIC_MAP.delete(`user_challenge:${state.userId}`);
 
   if (state.challengeChatId && state.challengeMessageId) {
     await tgCall(env, 'editMessageText', {
@@ -1127,6 +1166,77 @@ export async function completeTurnstileVerification(env, requestOrigin, verifyId
 
   await flushPendingMessages(env, requestOrigin, state, config);
   return { ok: true };
+}
+
+/**
+ * Backward-compatible alias for Cloudflare Turnstile completion.
+ */
+export async function completeTurnstileVerification(env, requestOrigin, verifyId) {
+  return completeWebAppVerification(env, requestOrigin, verifyId, { method: 'turnstile' });
+}
+
+/**
+ * Handles a failed self-hosted curve-drag submission:
+ * - Enforces atomic per-user failure tracking (`vfail:<uid>` via `store.checkRateLimit`) so concurrent
+ *   refreshes or `/start` retries can never reset the failure budget.
+ * - Writes new puzzle secret ONLY into dedicated `curve:<vid>` and keeps `user_challenge:<uid>` TTL in sync.
+ */
+export async function handleCurveVerifyFailure(env, verifyId, state, curveState, config, errorMessage = '') {
+  const maxFails = Math.max(1, Number(config?.pmBot?.maxVerifyFailures || 2));
+  const cooldownMins = Math.max(1, Number(config?.pmBot?.cooldownMinutes || 10));
+  const nextFails = (Number(state?.failures) || 0) + 1;
+
+  let atomicBudgetOk = true;
+  if (maxFails <= 1) {
+    atomicBudgetOk = false;
+  } else {
+    const store = getStore(env);
+    if (store?.checkRateLimit) {
+      atomicBudgetOk = await store.checkRateLimit(`vfail:${state.userId}`, maxFails - 1, cooldownMins * 60);
+    }
+  }
+
+  if (!atomicBudgetOk || nextFails >= maxFails) {
+    await env.TOPIC_MAP.put(`verify_cool:${state.userId}`, '1', { expirationTtl: cooldownMins * 60 });
+    await env.TOPIC_MAP.delete(`verify_cool_hint:${state.userId}`);
+    await env.TOPIC_MAP.delete(`chal:${verifyId}`);
+    await env.TOPIC_MAP.delete(`curve:${verifyId}`);
+    await env.TOPIC_MAP.delete(`user_challenge:${state.userId}`);
+    await recordBlockedSpam(env, config);
+
+    if (state.challengeChatId && state.challengeMessageId) {
+      await tgCall(env, 'editMessageText', {
+        chat_id: state.challengeChatId,
+        message_id: state.challengeMessageId,
+        text: `⏳ <b>验证失败次数过多</b>，请于 ${cooldownMins} 分钟后再试。`,
+        parse_mode: 'HTML',
+      }).catch(() => {});
+    }
+
+    return {
+      locked: true,
+      attemptsLeft: 0,
+      cooldownMinutes: cooldownMins,
+      error: `连续验证失败 ${maxFails} 次，已进入 ${cooldownMins} 分钟冷却，请稍后再试`,
+    };
+  }
+
+  const next = await generateCurveChallenge();
+  const nextCurveState = {
+    secret: next.secret,
+    refreshCount: Number(curveState?.refreshCount ?? state?.refreshCount ?? 0),
+    reopenCount: Number(curveState?.reopenCount || 0),
+  };
+  await safePutJSON(env.TOPIC_MAP, `curve:${verifyId}`, nextCurveState, { expirationTtl: 300 });
+  await safePutJSON(env.TOPIC_MAP, `chal:${verifyId}`, { ...state, failures: nextFails }, { expirationTtl: 300 });
+  await env.TOPIC_MAP.put(`user_challenge:${state.userId}`, verifyId, { expirationTtl: 300 }).catch(() => {});
+
+  return {
+    locked: false,
+    attemptsLeft: Math.max(1, maxFails - nextFails),
+    nextPuzzle: next.client,
+    error: errorMessage || '位置差了一点点，已换一道新曲线，请重试',
+  };
 }
 
 async function startVerificationChallenge(env, requestOrigin, msg, config, risk = null, options = {}) {
@@ -1151,6 +1261,7 @@ async function startVerificationChallenge(env, requestOrigin, msg, config, risk 
   // Carried over when a challenge is refreshed via /start or the Mini App PM button, so re-issuing a
   // challenge can never reset the failure counter (which would allow unlimited guessing) or drop queued messages.
   let carriedFailures = 0;
+  let carriedRefreshes = 0;
   let carriedPending = [];
   let carriedEscalation = false;
   const existingChalId = await env.TOPIC_MAP.get(`user_challenge:${uid}`);
@@ -1174,10 +1285,19 @@ async function startVerificationChallenge(env, requestOrigin, msg, config, risk 
     }
     if (existingState) {
       carriedFailures = Number(existingState.failures) || 0;
-      // A visitor already escalated to strict Turnstile must not downgrade by re-sending /start
+      const existingCurve =
+        existingState.mode === 'curve_drag'
+          ? await safeGetJSON(env.TOPIC_MAP, `curve:${existingChalId}`, null)
+          : null;
+      carriedRefreshes = Math.max(
+        Number(existingCurve?.refreshCount || 0),
+        Number(existingState.refreshCount || 0)
+      );
+      // A visitor already escalated to strict verification must not downgrade by re-sending /start
       carriedEscalation = Boolean(existingState.escalated);
       carriedPending = Array.isArray(existingState.pending) ? existingState.pending.slice(0, 3) : [];
       await env.TOPIC_MAP.delete(`chal:${existingChalId}`);
+      await env.TOPIC_MAP.delete(`curve:${existingChalId}`);
       if (existingState.welcomePhotoMessageId && existingState.challengeChatId) {
         await tgCall(env, 'deleteMessage', {
           chat_id: existingState.challengeChatId,
@@ -1203,11 +1323,14 @@ async function startVerificationChallenge(env, requestOrigin, msg, config, risk 
   const turnstileReady = Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET);
   const hasStickerBank =
     Array.isArray(config.pmBot.stickerChallenges) && config.pmBot.stickerChallenges.length > 0;
+  // Smart escalation upgrades high-risk spam to Turnstile when keys exist,
+  // or to zero-key self-hosted curve_drag when Turnstile keys are absent.
+  const escalateTo = turnstileReady ? 'turnstile' : 'curve_drag';
   const shouldEscalate = Boolean(
-    turnstileReady && (carriedEscalation || (config.pmBot.smartEscalation && risk?.isHighRisk))
+    carriedEscalation || (config.pmBot.smartEscalation !== false && risk?.isHighRisk)
   );
-  let mode = shouldEscalate ? 'turnstile' : desiredMode;
-  if (mode === 'turnstile' && !turnstileReady) mode = hasStickerBank ? 'sticker_quiz' : 'emoji';
+  let mode = shouldEscalate ? escalateTo : desiredMode;
+  if (mode === 'turnstile' && !turnstileReady) mode = 'curve_drag';
   if (mode === 'sticker_quiz' && !hasStickerBank) mode = 'emoji';
   const verifyId = randomId(12);
 
@@ -1257,25 +1380,36 @@ async function startVerificationChallenge(env, requestOrigin, msg, config, risk 
     pending: initialPending,
   };
 
-  // Strict Mode: Cloudflare Turnstile inside Telegram WebApp overlay
-  if (mode === 'turnstile') {
+  // Strict WebApp Verification: Cloudflare Turnstile OR Self-Hosted Broken-Curve Drag (`curve_drag`)
+  // Puzzle PNGs for `curve_drag` are generated lazily when `/verify` loads so webhooks stay instant.
+  if (mode === 'turnstile' || mode === 'curve_drag') {
     const verifyUrl = `${requestOrigin.replace(/\/$/, '')}/verify?vid=${encodeURIComponent(verifyId)}`;
+    const isCurve = mode === 'curve_drag';
+    const providerName = isCurve ? '曲线缺口拖拽验证' : 'Cloudflare 人机核验';
     const coreNotice = shouldEscalate
       ? risk?.isMedia
-        ? '🛡️ <b>安全验证（拦截首条图片/媒体）</b>\n\n为防广告海报骚扰，首次联系请先完成 Cloudflare 人机核验，通过后再发送图片或消息。'
-        : '🛡️ <b>安全验证（触发智能风控升级）</b>\n\n检测到消息含转发/外链或异常特征，请先完成 Cloudflare 人机核验，通过后重新发送正常消息即可联系站长。'
+        ? `🛡️ <b>安全验证（拦截首条图片/媒体）</b>\n\n为防广告海报骚扰，首次联系请先完成${providerName}，通过后再发送图片或消息。`
+        : `🛡️ <b>安全验证（触发智能风控升级）</b>\n\n检测到消息含转发/外链或异常特征，请先完成${providerName}，通过后重新发送正常消息即可联系站长。`
       : fromStart
-        ? '🛡️ <b>首次联系请先完成人机验证</b>\n\n点击下方按钮完成核验后，即可直接在输入框打字给主人发消息。'
-        : '🛡️ <b>安全验证（严格模式）</b>\n\n请点击下方按钮完成 Cloudflare 人机核验，验证通过后您的消息将自动送达。';
+        ? isCurve
+          ? '〰️ <b>首次联系请先完成曲线补全验证</b>\n\n点击下方按钮拖动补全缺口曲线后，即可直接在输入框打字给主人发消息。'
+          : '🛡️ <b>首次联系请先完成人机验证</b>\n\n点击下方按钮完成核验后，即可直接在输入框打字给主人发消息。'
+        : isCurve
+          ? '〰️ <b>安全验证（曲线缺口拖拽）</b>\n\n请点击下方按钮拖动补全缺口曲线，验证通过后您的消息将自动送达。'
+          : '🛡️ <b>安全验证（严格模式）</b>\n\n请点击下方按钮完成 Cloudflare 人机核验，验证通过后您的消息将自动送达。';
+    const btnText = isCurve ? '〰️ 点击拖动补全曲线验证' : '🛡️ 点击完成人机验证';
     const sent = await tgCall(env, 'sendMessage', {
       chat_id: msg.chat.id,
       text: `${welcomeHeaderHtml}${coreNotice}`,
       parse_mode: 'HTML',
       reply_markup: {
-        inline_keyboard: [[{ text: '🛡️ 点击完成人机验证', web_app: { url: verifyUrl } }]],
+        inline_keyboard: [[{ text: btnText, web_app: { url: verifyUrl } }]],
       },
     });
     baseState.challengeMessageId = sent?.result?.message_id || null;
+    if (isCurve) {
+      baseState.refreshCount = carriedRefreshes;
+    }
     await safePutJSON(env.TOPIC_MAP, `chal:${verifyId}`, baseState, { expirationTtl: 300 });
     await env.TOPIC_MAP.put(`user_challenge:${uid}`, verifyId, { expirationTtl: 300 });
     return;

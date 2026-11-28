@@ -11,6 +11,27 @@ export const SEEN_VERSION_STORAGE_KEY = 'rose_seen_version';
 
 export const RECENT_RELEASES = [
   {
+    version: '2.3.0',
+    url: 'https://github.com/mango0114/rose-panel-bot/releases/tag/v2.3.0',
+    items: [
+      {
+        tag: '新增',
+        tone: 'new',
+        text: '本地自托管「曲线缺口拖拽验证」：Workers 本地零第三方密钥生成多折缺口曲线 PNG（坐标绝不下发前端，移动端触屏自动上浮避开拇指遮挡），绑定 D1 支持原子单次核验防并发抢答',
+      },
+      {
+        tag: '新增',
+        tone: 'new',
+        text: '高危广告免 Key 自动升级强验证：未配 CF Turnstile 密钥时，陌生人触发转发/外链/首条图片/零宽混淆也会自动升级为本地曲线拖拽核验，免配置即可享强防风控',
+      },
+      {
+        tag: '改进',
+        tone: 'imp',
+        text: '重构访客搜索区为清爽悬浮分段胶囊与柔色标签；精修玫瑰瓷/海盐晴蓝/青瓷竹韵/暮紫云纱/极简墨白 5 套低饱和瓷感主题与轻量平铺底纹，全昼夜色温保持高对比度且零拖动掉帧',
+      },
+    ],
+  },
+  {
     version: '2.2.0',
     url: 'https://github.com/mango0114/rose-panel-bot/releases/tag/v2.2.0',
     items: [
