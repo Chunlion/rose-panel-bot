@@ -32,6 +32,7 @@ import {
   MAX_SEARCH_LIMIT,
   MAX_SEARCH_QUERY_LEN,
   getStorageStatus,
+  getStore,
   migrateVisitorsBatch,
 } from './store/index.js';
 import { checkLatestRelease, syncForkWithUpstream } from './updater.js';
@@ -156,6 +157,29 @@ async function loadAdminInboxStatus(env) {
   return { inboxMode, ownerUnreachable, webhookNeedsResync };
 }
 
+function collectConfiguredStickerFileIds(cfg) {
+  const allowed = new Set();
+  const add = (id) => {
+    const clean = String(id || '').trim();
+    if (clean) allowed.add(clean);
+  };
+  add(cfg?.profile?.emblem?.fileId);
+  add(cfg?.profile?.emblem?.thumbFileId);
+  for (const st of cfg?.profile?.emblem?.savedStickers || []) {
+    add(st?.fileId);
+    add(st?.thumbFileId);
+  }
+  for (const st of cfg?.profile?.savedStickers || []) {
+    add(st?.fileId);
+    add(st?.thumbFileId);
+  }
+  for (const ch of cfg?.pmBot?.stickerChallenges || []) {
+    add(ch?.fileId);
+    add(ch?.thumbFileId);
+  }
+  return allowed;
+}
+
 export async function handleApiRequest(request, env, url, ctx = null) {
   const path = url.pathname;
   const method = request.method.toUpperCase();
@@ -175,16 +199,57 @@ export async function handleApiRequest(request, env, url, ctx = null) {
     return handleAvatarProxy(env, botUid);
   }
 
-  // Avatar proxy (safe public cache, never leaks BOT_TOKEN)
+  // Avatar proxy: strictly limited to known visitors, check-in members, bot UID, or owner when avatarMode === 'owner'
+  // (prevents anonymous Telegram UID scraping and protects owner avatar privacy when set to bot/custom).
   const avatarMatch = path.match(/^\/api\/avatar\/(\d+)$/);
   if (avatarMatch && method === 'GET') {
-    return handleAvatarProxy(env, avatarMatch[1]);
+    const targetUid = avatarMatch[1];
+    const botUid = String(env.BOT_TOKEN || '').split(':')[0];
+    const adminIds = parseAdminIds(env);
+    if (targetUid === botUid) {
+      return handleAvatarProxy(env, targetUid);
+    }
+    if (adminIds.has(targetUid)) {
+      const cfg = await loadPanelConfig(env);
+      if (cfg.profile.avatarMode !== 'owner') {
+        return new Response('Avatar not found', { status: 404 });
+      }
+      return handleAvatarProxy(env, targetUid);
+    }
+    const [knownVisitor, knownMember] = await Promise.all([
+      env?.TOPIC_MAP || env?.DB ? getStore(env).getVisitor(targetUid).catch(() => null) : null,
+      env?.TOPIC_MAP ? env.TOPIC_MAP.get(`checkin:user:${targetUid}`).catch(() => null) : null,
+    ]);
+    if (!knownVisitor && !knownMember) {
+      return new Response('Avatar not found', { status: 404 });
+    }
+    return handleAvatarProxy(env, targetUid);
   }
 
-  // Telegram Sticker / Custom Emoji proxy (supports .webp, .webm, and auto-decompressed .tgs Lottie JSON)
+  // Telegram Sticker / Custom Emoji proxy: ONLY allows saved panel/quiz stickers OR short-lived admin preview signatures
+  // (prevents unauthenticated proxying of arbitrary private chat photo file_ids).
   const stickerMatch = path.match(/^\/api\/sticker\/([^/]+)$/);
   if (stickerMatch && method === 'GET') {
-    return handleStickerProxy(env, stickerMatch[1]);
+    let fileId = '';
+    try {
+      fileId = decodeURIComponent(stickerMatch[1]);
+    } catch {
+      return json({ ok: false, error: 'Invalid sticker identifier' }, 400);
+    }
+    const exp = url.searchParams.get('exp');
+    const sig = url.searchParams.get('sig');
+    let allowed = false;
+    if (exp && sig && env.BOT_TOKEN) {
+      allowed = await verifyMediaToken(`sticker:${fileId}`, exp, sig, env.BOT_TOKEN);
+    }
+    if (!allowed) {
+      const cfg = await loadPanelConfig(env);
+      allowed = collectConfiguredStickerFileIds(cfg).has(fileId);
+    }
+    if (!allowed) {
+      return json({ ok: false, error: 'Unauthorized sticker fileId' }, 403);
+    }
+    return handleStickerProxy(env, fileId);
   }
 
   // HMAC-signed private media proxy for visitor chat photos (admin-issued short-lived token)
@@ -762,10 +827,29 @@ export async function handleApiRequest(request, env, url, ctx = null) {
       try {
         const res = await tgCall(env, 'getStickerSet', { name: packName });
         const set = res?.result;
-        const stickers = (set?.stickers || [])
+        const rawStickers = (set?.stickers || [])
           .slice(0, 60)
           .map(normalizeStickerObject)
           .filter(Boolean);
+        const stickers = await Promise.all(
+          rawStickers.map(async (st) => {
+            if (!env.BOT_TOKEN) return st;
+            const previewFid = st.thumbFileId || st.fileId;
+            const [thumbTok, fullTok] = await Promise.all([
+              previewFid ? signMediaToken(`sticker:${previewFid}`, env.BOT_TOKEN, 3600) : null,
+              st.fileId && st.fileId !== previewFid
+                ? signMediaToken(`sticker:${st.fileId}`, env.BOT_TOKEN, 3600)
+                : null,
+            ]);
+            const previewUrl = thumbTok
+              ? `/api/sticker/${encodeURIComponent(previewFid)}?exp=${thumbTok.exp}&sig=${thumbTok.sig}`
+              : '';
+            const fullPreviewUrl = fullTok
+              ? `/api/sticker/${encodeURIComponent(st.fileId)}?exp=${fullTok.exp}&sig=${fullTok.sig}`
+              : previewUrl;
+            return { ...st, previewUrl, fullPreviewUrl };
+          })
+        );
         return json({
           ok: true,
           name: set?.name || packName,

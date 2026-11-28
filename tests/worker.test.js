@@ -6987,9 +6987,14 @@ describe('Daily blocked spam counter & admin bootstrap status fields (v1.10)', (
     // Same UTC timestamp in UTC-5 is still 20250510 -> reads 20250510 bucket (2)
     expect(await getBlockedSpamToday(env, cfgUtcMinus5, afterMidnightUtc8)).toBe(2);
 
-    // 3-day expirationTtl attached to daily keys
-    expect(putMeta.get('stats:blocked:20250510')?.expirationTtl).toBe(BLOCKED_DAILY_TTL_SECONDS);
-    expect(putMeta.get('stats:blocked:20250511')?.expirationTtl).toBe(BLOCKED_DAILY_TTL_SECONDS);
+    // In KV mode: 3-day expirationTtl attached to daily keys; in D1 mode: zero KV writes!
+    if (env.DB) {
+      expect(putMeta.has('stats:blocked:20250510')).toBe(false);
+      expect(putMeta.has('stats:blocked:20250511')).toBe(false);
+    } else {
+      expect(putMeta.get('stats:blocked:20250510')?.expirationTtl).toBe(BLOCKED_DAILY_TTL_SECONDS);
+      expect(putMeta.get('stats:blocked:20250511')?.expirationTtl).toBe(BLOCKED_DAILY_TTL_SECONDS);
+    }
     expect(BLOCKED_DAILY_TTL_SECONDS).toBe(3 * 86400);
 
     // Bootstrap exposes blockedToday & pendingReviewCount to admins only
@@ -11616,4 +11621,348 @@ describe('Self-hosted Broken-Curve Drag-to-Connect Verification (v2.3.0)', () =>
       }
     }
   );
+});
+
+describe('Security & stability hardening (v2.3.1)', () => {
+  it.each(['kv', 'd1'])(
+    'enforces atomic step lock on inline CAPTCHA to defeat concurrent 9-button blasts and double-tap replays [%s]',
+    async (mode) => {
+      const kv = createMemoryKV();
+      const db = mode === 'd1' ? createD1Shim() : undefined;
+      const env = {
+        TOPIC_MAP: kv,
+        ...(db ? { DB: db } : {}),
+        BOT_TOKEN: '123456:INLINE_ATOMIC',
+        ADMIN_IDS: '10001',
+      };
+      await savePanelConfig(env, {
+        pmBot: { verificationMode: 'emoji', maxVerifyFailures: 2, cooldownMinutes: 10 },
+      });
+
+      const tgCalls = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+        const u = String(url);
+        const method = u.split('/').pop();
+        const body = init?.body ? JSON.parse(init.body) : {};
+        tgCalls.push({ method, body });
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 500 + tgCalls.length } }), {
+          status: 200,
+        });
+      });
+
+      try {
+        // 1. Seed step-0 emoji challenge with correctIndex = 7
+        await kv.put(
+          'chal:blast1',
+          JSON.stringify({
+            mode: 'emoji',
+            step: 0,
+            failures: 0,
+            correctIndex: 7,
+            userId: '93001',
+            user: { id: 93001, first_name: 'Blaster' },
+            pending: [{ chatId: 93001, messageId: 11, preview: 'spam', text: 'spam' }],
+          })
+        );
+
+        // Concurrent blast of wrong (0..6, 8) + correct (7) buttons at step 0: ONLY ONE tap wins step 0!
+        await Promise.all(
+          [0, 1, 2, 3, 4, 5, 6, 7, 8].map((idx) =>
+            handleTelegramUpdate(
+              {
+                callback_query: {
+                  id: `cq_${idx}`,
+                  from: { id: 93001, first_name: 'Blaster' },
+                  message: { message_id: 400, chat: { id: 93001, type: 'private' } },
+                  data: `v:blast1:${idx}`,
+                },
+              },
+              env,
+              'https://panel.test'
+            )
+          )
+        );
+
+        // Winner was idx=0 (wrong), so user is NOT verified and challenge advanced to step 1 with failures=1
+        expect(await kv.get('verified:93001')).toBeNull();
+        const afterStep0 = JSON.parse(await kv.get('chal:blast1'));
+        expect(afterStep0.step).toBe(1);
+        expect(afterStep0.failures).toBe(1);
+
+        // Replaying stale step-0 button (even if matching new correctIndex) is rejected cleanly
+        await handleTelegramUpdate(
+          {
+            callback_query: {
+              id: 'cq_stale',
+              from: { id: 93001, first_name: 'Blaster' },
+              message: { message_id: 400, chat: { id: 93001, type: 'private' } },
+              data: `v:blast1:${afterStep0.correctIndex}`,
+            },
+          },
+          env,
+          'https://panel.test'
+        );
+        expect(await kv.get('verified:93001')).toBeNull();
+
+        // Tapping current step-1 correct button twice concurrently verifies & replays pending message EXACTLY ONCE
+        const beforePushCount = tgCalls.length;
+        await Promise.all([
+          handleTelegramUpdate(
+            {
+              callback_query: {
+                id: 'cq_ok_1',
+                from: { id: 93001, first_name: 'Blaster' },
+                message: { message_id: 400, chat: { id: 93001, type: 'private' } },
+                data: `v:blast1:${afterStep0.correctIndex}:1`,
+              },
+            },
+            env,
+            'https://panel.test'
+          ),
+          handleTelegramUpdate(
+            {
+              callback_query: {
+                id: 'cq_ok_2',
+                from: { id: 93001, first_name: 'Blaster' },
+                message: { message_id: 400, chat: { id: 93001, type: 'private' } },
+                data: `v:blast1:${afterStep0.correctIndex}:1`,
+              },
+            },
+            env,
+            'https://panel.test'
+          ),
+        ]);
+        expect(await kv.get('verified:93001')).toBe('emoji:v1');
+        const pushes = tgCalls
+          .slice(beforePushCount)
+          .filter((c) => c.method === 'copyMessage' && String(c.body.chat_id) === '10001');
+        expect(pushes).toHaveLength(1);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    }
+  );
+
+  it('prevents blocked-keyword spam floods from exhausting KV writes and stores D1 spam counters with 0 KV writes', async () => {
+    const makeCountedKV = () => {
+      const base = createMemoryKV();
+      const wrapped = {
+        putCount: 0,
+        get: (...args) => base.get(...args),
+        delete: (...args) => base.delete(...args),
+        list: (...args) => base.list(...args),
+        async put(...args) {
+          wrapped.putCount += 1;
+          return base.put(...args);
+        },
+      };
+      return wrapped;
+    };
+
+    // Part A: KV-only mode — 10 repeated blocked-keyword messages from same UID write KV only on the 1st hit
+    const kvOnly = makeCountedKV();
+    const envKv = {
+      TOPIC_MAP: kvOnly,
+      BOT_TOKEN: '123456:KW_FLOOD',
+      ADMIN_IDS: '10001',
+    };
+    await savePanelConfig(envKv, { pmBot: { blockedKeywords: '稳赚不赔, 免费领U' } });
+    kvOnly.putCount = 0;
+
+    for (let i = 0; i < 10; i += 1) {
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 10 + i,
+            from: { id: 94001, first_name: 'Flooder' },
+            chat: { id: 94001, type: 'private' },
+            text: '免费领U 稳赚不赔',
+          },
+        },
+        envKv,
+        'https://panel.test'
+      );
+    }
+    // 1st hit writes kw_spam_cool + 2 spam stat keys = 3 KV puts; hits 2..10 do ZERO KV writes!
+    expect(kvOnly.putCount).toBe(3);
+    expect(await getBlockedSpamCount(envKv)).toBe(1);
+
+    // Part B: D1 mode — recordBlockedSpam writes 0 KV ops and preserves legacy KV baseline
+    const kvWithD1 = makeCountedKV();
+    await kvWithD1.put('stats:blocked_spam', '5');
+    const db = createD1Shim();
+    const envD1 = { TOPIC_MAP: kvWithD1, DB: db };
+    kvWithD1.putCount = 0;
+    const total1 = await recordBlockedSpam(envD1, { community: { timezoneOffsetHours: 8 } }, new Date('2026-11-29T08:00:00Z'));
+    const total2 = await recordBlockedSpam(envD1, { community: { timezoneOffsetHours: 8 } }, new Date('2026-11-29T08:00:00Z'));
+    expect(kvWithD1.putCount).toBe(0);
+    expect(total1).toBe(6);
+    expect(total2).toBe(7);
+    expect(await getBlockedSpamCount(envD1)).toBe(7);
+    expect(await getBlockedSpamToday(envD1, { community: { timezoneOffsetHours: 8 } }, new Date('2026-11-29T08:00:00Z'))).toBe(2);
+  });
+
+  it('restricts /api/sticker/:fileId and /api/avatar/:uid against unauthorized proxying and owner avatar leaks', async () => {
+    const kv = createMemoryKV();
+    const botToken = '998877:PROXY_SEC';
+    const env = { TOPIC_MAP: kv, BOT_TOKEN: botToken, ADMIN_IDS: '10001' };
+
+    await savePanelConfig(env, {
+      profile: {
+        avatarMode: 'bot',
+        emblem: {
+          type: 'tg_sticker',
+          fileId: 'ALLOWED_EMBLEM_FID',
+          format: 'webp',
+          savedStickers: [{ fileId: 'ALLOWED_SAVED_FID', thumbFileId: 'ALLOWED_THUMB_FID', format: 'webp' }],
+        },
+      },
+      pmBot: {
+        stickerChallenges: [
+          { id: 'sq1', fileId: 'ALLOWED_QUIZ_FID', question: 'Q', answer: 'A', wrong: ['B'] },
+        ],
+      },
+    });
+    await upsertVisitorProfile(env, { id: 77001, first_name: 'KnownVisitor' }, { incrementMsg: false });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const u = String(url);
+      if (u.includes('/getFile')) {
+        return new Response(JSON.stringify({ ok: true, result: { file_path: 'stickers/ok.webp' } }), { status: 200 });
+      }
+      if (u.includes('/getUserProfilePhotos')) {
+        return new Response(
+          JSON.stringify({ ok: true, result: { total_count: 1, photos: [[{ file_id: 'AV_FID' }]] } }),
+          { status: 200 }
+        );
+      }
+      if (u.includes('/file/bot')) {
+        return new Response(new Uint8Array([1, 2, 3, 4]), {
+          status: 200,
+          headers: { 'Content-Type': 'image/webp' },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+    });
+
+    try {
+      // 1. Arbitrary private photo file_id is REJECTED on /api/sticker/:fileId
+      const badSticker = await worker.fetch(new Request('https://panel.test/api/sticker/PRIVATE_CHAT_PHOTO_FID'), env);
+      expect(badSticker.status).toBe(403);
+
+      // 2. Media token (without `sticker:` namespace) CANNOT be replayed on /api/sticker/:fileId
+      const photoTok = await signMediaToken('PRIVATE_CHAT_PHOTO_FID', botToken, 1800);
+      const wrongNs = await worker.fetch(
+        new Request(`https://panel.test/api/sticker/PRIVATE_CHAT_PHOTO_FID?exp=${photoTok.exp}&sig=${photoTok.sig}`),
+        env
+      );
+      expect(wrongNs.status).toBe(403);
+
+      // 3. Configured emblem / saved / thumb / quiz stickers ARE allowed
+      for (const fid of ['ALLOWED_EMBLEM_FID', 'ALLOWED_SAVED_FID', 'ALLOWED_THUMB_FID', 'ALLOWED_QUIZ_FID']) {
+        const res = await worker.fetch(new Request(`https://panel.test/api/sticker/${fid}`), env);
+        expect(res.status).toBe(200);
+      }
+
+      // 4. Signed `sticker:` admin preview token IS allowed for unsaved pack stickers
+      const stickerTok = await signMediaToken('sticker:UNSAVED_PACK_FID', botToken, 3600);
+      const previewRes = await worker.fetch(
+        new Request(`https://panel.test/api/sticker/UNSAVED_PACK_FID?exp=${stickerTok.exp}&sig=${stickerTok.sig}`),
+        env
+      );
+      expect(previewRes.status).toBe(200);
+
+      // 5. /api/avatar/:uid blocks arbitrary unknown UID AND blocks owner real UID when avatarMode === 'bot'
+      expect((await worker.fetch(new Request('https://panel.test/api/avatar/88888888'), env)).status).toBe(404);
+      expect((await worker.fetch(new Request('https://panel.test/api/avatar/10001'), env)).status).toBe(404);
+
+      // 6. Known visitor UID & Bot UID are allowed
+      expect((await worker.fetch(new Request('https://panel.test/api/avatar/77001'), env)).status).toBe(200);
+      expect((await worker.fetch(new Request('https://panel.test/api/avatar/998877'), env)).status).toBe(200);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('ignores implicit forum_topic_created reply_to_message on unquoted /del and honors cached config.botUsername for group @mentions', async () => {
+    const kv = createMemoryKV();
+    const env = {
+      TOPIC_MAP: kv,
+      BOT_TOKEN: '123456:TOPIC_DEL',
+      ADMIN_IDS: '10001',
+      SUPERGROUP_ID: '-100555666',
+      // Deliberately omit env.BOT_USERNAME to test cached config.botUsername fallback
+    };
+    await savePanelConfig(env, {
+      botUsername: 'my_rose_bot',
+      community: { enableCheckin: true },
+    });
+    await kv.put('thread:77', '95001');
+    await kv.put('verified:95001', 'emoji:v1');
+    await upsertVisitorProfile(env, { id: 95001, first_name: 'Bob' }, { threadId: 77, incrementMsg: false });
+
+    const tgCalls = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const method = String(url).split('/').pop();
+      const body = init?.body ? JSON.parse(init.body) : {};
+      tgCalls.push({ method, body });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 901 } }), { status: 200 });
+    });
+
+    try {
+      // Admin sends a reply in topic 77 -> forwarded to visitor PM as message 901
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 201,
+            message_thread_id: 77,
+            from: { id: 10001, first_name: 'Owner' },
+            chat: { id: -100555666, type: 'supergroup' },
+            text: '你好 Bob',
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+
+      // Admin sends UNQUOTED `/del` in topic 77 — Telegram implicitly attaches reply_to_message pointing to topic root (77)
+      tgCalls.length = 0;
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 202,
+            message_thread_id: 77,
+            reply_to_message: { message_id: 77, forum_topic_created: { name: 'Bob' } },
+            from: { id: 10001, first_name: 'Owner' },
+            chat: { id: -100555666, type: 'supergroup' },
+            text: '/del',
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      const deletedVisitorMsg = tgCalls.find(
+        (c) => c.method === 'deleteMessage' && String(c.body.chat_id) === '95001' && c.body.message_id === 901
+      );
+      expect(deletedVisitorMsg).toBeTruthy();
+
+      // Group command addressed to @other_bot MUST be ignored using cached config.botUsername even without env.BOT_USERNAME
+      tgCalls.length = 0;
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 301,
+            from: { id: 95002, first_name: 'Member' },
+            chat: { id: -100999888, type: 'supergroup' },
+            text: '/rank@other_bot',
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      expect(tgCalls).toHaveLength(0);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

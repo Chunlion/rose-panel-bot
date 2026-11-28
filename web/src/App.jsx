@@ -260,12 +260,22 @@ export default function App() {
   const [sendingTrackId, setSendingTrackId] = useState('');
   const sendingTrackRef = useRef('');
 
+  const toastTimerRef = useRef(null);
   const showToast = useCallback((msg) => {
     setToast(msg);
-    setTimeout(() => {
-      setToast((curr) => (curr === msg ? '' : curr));
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null;
+      setToast('');
     }, 2600);
   }, []);
+
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    },
+    []
+  );
 
   const musicTracks = useMemo(() => {
     const mc = bootstrap?.config?.music;
@@ -486,7 +496,10 @@ export default function App() {
       ) {
         try {
           const seenVer = localStorage.getItem(SEEN_VERSION_STORAGE_KEY) || '';
-          if (seenVer !== String(res.appVersion)) {
+          if (!seenVer) {
+            // Fresh install: record current version silently instead of popping an "Updated!" modal on first open
+            localStorage.setItem(SEEN_VERSION_STORAGE_KEY, String(res.appVersion));
+          } else if (seenVer !== String(res.appVersion)) {
             setWhatsNewState({ open: true, mode: 'auto', previousVersion: seenVer });
           }
         } catch {
@@ -551,7 +564,7 @@ export default function App() {
           <div style={{ fontSize: 28, marginBottom: 8 }}>🥀</div>
           <div style={{ fontWeight: 700, color: 'var(--text)' }}>无法连接到面板服务</div>
           <div style={{ marginTop: 6 }}>{error}</div>
-          <button className="btn btn-primary btn-sm" style={{ marginTop: 14 }} onClick={loadBootstrap}>
+          <button className="btn btn-primary btn-sm" style={{ marginTop: 14 }} onClick={() => loadBootstrap()}>
             重试
           </button>
         </div>
@@ -715,15 +728,12 @@ export default function App() {
               switchTab(tab);
             }}
             onStatusUpdated={(updatedRes) =>
-              setBootstrap((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      config: updatedRes.config,
-                      adminConfig: updatedRes.adminConfig,
-                    }
-                  : prev
-              )
+              setBootstrap((prev) => {
+                if (!prev) return prev;
+                const next = { ...prev, config: updatedRes.config, adminConfig: updatedRes.adminConfig };
+                saveCachedBootstrap(next);
+                return next;
+              })
             }
             onCheckin={handleCheckin}
             checkinLoading={checkinLoading}
@@ -743,15 +753,12 @@ export default function App() {
             isAdmin={isAdmin}
             onOpenSettings={(sec) => setSettingsSection(sec)}
             onSitesUpdated={(updatedRes) =>
-              setBootstrap((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      config: updatedRes.config,
-                      adminConfig: updatedRes.adminConfig,
-                    }
-                  : prev
-              )
+              setBootstrap((prev) => {
+                if (!prev) return prev;
+                const next = { ...prev, config: updatedRes.config, adminConfig: updatedRes.adminConfig };
+                saveCachedBootstrap(next);
+                return next;
+              })
             }
             onToast={showToast}
           />

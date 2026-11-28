@@ -297,13 +297,23 @@ export default function SettingsDrawer({
           loaded: true,
         });
         if (finished || Number(res.batchMigrated || 0) === 0) {
+          const allDone = finished || done >= total;
           setMigrationFeedback({
-            ok: true,
-            text: `✅ 已完成全部 ${done} / ${total} 位访客聊天记录迁移（KV 旧数据已原样保留作为备份）`,
+            ok: allDone,
+            text: allDone
+              ? `✅ 已完成全部 ${done} / ${total} 位访客聊天记录迁移（KV 旧数据已原样保留作为备份）`
+              : `⚠️ 已迁移 ${done} / ${total} 位访客，其余记录暂时跳过或未完成，可稍后再次点击重试`,
           });
-          onToast('🎉 访客聊天记录已全部迁移至 D1');
+          onToast(allDone ? '🎉 访客聊天记录已全部迁移至 D1' : '⚠️ 部分访客记录暂未完成迁移，可稍后重试');
           break;
         }
+      }
+      if (mountedRef.current && safetyGuard >= 2000) {
+        setMigrationFeedback({
+          ok: false,
+          text: '⚠️ 本轮已达到单次批次上限，请再次点击「一键迁移」继续迁移剩余访客记录',
+        });
+        onToast('单轮批次已达上限，请再次点击继续迁移');
       }
     } catch (err) {
       if (mountedRef.current) {
@@ -594,9 +604,12 @@ export default function SettingsDrawer({
     updateEmblem({
       type: 'tg_sticker',
       fileId: sticker.fileId,
+      thumbFileId: sticker.thumbFileId || '',
       format: sticker.format || 'webp',
       emoji: sticker.emoji || '',
       setName: sticker.setName || '',
+      previewUrl: sticker.previewUrl || '',
+      fullPreviewUrl: sticker.fullPreviewUrl || '',
       savedStickers: mergedSaved,
     });
     onToast('✨ 已选中该徽章，点底部「保存全部设置」生效');
@@ -1482,6 +1495,7 @@ export default function SettingsDrawer({
                                 >
                                   <TgStickerMedia
                                     fileId={st.thumbFileId || st.fileId}
+                                    src={st.previewUrl || ''}
                                     format={st.thumbFileId ? 'webp' : st.format}
                                     emoji={st.emoji}
                                     size={42}
@@ -1506,6 +1520,7 @@ export default function SettingsDrawer({
                                 >
                                   <TgStickerMedia
                                     fileId={st.thumbFileId || st.fileId}
+                                    src={st.previewUrl || ''}
                                     format={st.thumbFileId ? 'webp' : st.format}
                                     emoji={st.emoji}
                                     size={42}
@@ -2643,6 +2658,7 @@ export default function SettingsDrawer({
                               >
                                 <TgStickerMedia
                                   fileId={st.thumbFileId || st.fileId}
+                                  src={st.previewUrl || ''}
                                   format={st.thumbFileId ? 'webp' : st.format}
                                   emoji={st.emoji}
                                   size={40}
@@ -2658,6 +2674,7 @@ export default function SettingsDrawer({
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                           <TgStickerMedia
                             fileId={quizSelectedSticker.thumbFileId || quizSelectedSticker.fileId}
+                            src={quizSelectedSticker.previewUrl || ''}
                             format={quizSelectedSticker.thumbFileId ? 'webp' : quizSelectedSticker.format}
                             emoji={quizSelectedSticker.emoji}
                             size={44}
@@ -2730,6 +2747,7 @@ export default function SettingsDrawer({
                     >
                       <TgStickerMedia
                         fileId={item.thumbFileId || item.fileId}
+                        src={item.previewUrl || ''}
                         format={item.thumbFileId ? 'webp' : item.format}
                         emoji={item.emoji || '🎭'}
                         size={42}

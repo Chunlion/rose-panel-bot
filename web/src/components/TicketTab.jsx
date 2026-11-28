@@ -223,8 +223,9 @@ function TicketTab({
   const shareLinkKind = /^https:\/\/t\.me\//i.test(resolvedShareUrl) ? 'app' : 'web';
   const posterShareUrl = buildSourceLink(resolvedShareUrl, 'poster', shareLinkKind);
   const copyShareUrl = buildSourceLink(resolvedShareUrl, 'link', shareLinkKind);
-  const tgPlatform = getTelegramWebApp()?.platform || '';
-  const inTelegramWebView = Boolean(getTelegramInitData() || (tgPlatform && tgPlatform !== 'unknown'));
+  const tgPlatform = String(getTelegramWebApp()?.platform || '').toLowerCase();
+  const inMobileTelegramWebView =
+    tgPlatform === 'ios' || tgPlatform === 'android' || tgPlatform === 'android_x';
 
   const openShareSheet = async () => {
     haptic('light');
@@ -727,7 +728,7 @@ function TicketTab({
             </div>
 
             <div className="share-sheet-side">
-              {posterData?.dataUrl && inTelegramWebView && (
+              {posterData?.dataUrl && inMobileTelegramWebView && (
                 <div className="share-poster-tip">💡 长按海报图片即可保存到手机相册</div>
               )}
 
@@ -737,7 +738,7 @@ function TicketTab({
                     <Share2 size={14} /> 系统分享
                   </button>
                 )}
-                {posterData?.dataUrl && !inTelegramWebView && (
+                {posterData?.dataUrl && !inMobileTelegramWebView && (
                   <button
                     type="button"
                     className={`btn btn-sm ${posterData?.canNativeShare ? 'btn-soft' : 'btn-primary'}`}

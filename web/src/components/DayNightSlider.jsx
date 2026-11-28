@@ -1444,6 +1444,18 @@ function DayNightSlider({
     commit(projected, { kick: vel * 0.18 });
   };
 
+  const cancelDrag = (e) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    setDragActive(false);
+    setDragging(false);
+    lockVerticalSwipes(false);
+    const settled = clamp(Number.isFinite(value) ? value : 1, 0, 1);
+    springTo(settled, 0, false);
+    onScrub?.(settled);
+  };
+
   const onKeyDown = (e) => {
     const curr = clamp(phys.current.target, 0, 1);
     if (e.key === 'r' || e.key === 'R') {
@@ -1485,12 +1497,12 @@ function DayNightSlider({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct}
-      aria-valuetext={`${stage.clock} ${stage.label}${isAuto ? '（跟随系统）' : ''}`}
-      title={`${stage.clock} · ${stage.label}（拖动无级调光 · 点按三段直达 · 双击恢复跟随 Telegram）`}
+      aria-valuetext={`${stage.label}${isAuto ? '（跟随系统）' : ''}`}
+      title={`${stage.label}（拖动无级调光 · 点按三段直达 · 双击恢复跟随 Telegram）`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
-      onPointerCancel={endDrag}
+      onPointerCancel={cancelDrag}
       onKeyDown={onKeyDown}
     >
       <div className="dn-track">
@@ -1517,8 +1529,7 @@ function DayNightSlider({
         </div>
       </div>
       <div className={`dn-hud${dragging || hudVisible ? ' is-visible' : ''}`} aria-hidden="true">
-        <span className="dn-hud-clock">{stage.clock}</span>
-        <span className="dn-hud-sep">·</span>
+        <span className="dn-hud-clock">{stage.icon}</span>
         <span className="dn-hud-label">{stage.short}</span>
         {isAuto && <span className="dn-hud-auto">自动</span>}
       </div>

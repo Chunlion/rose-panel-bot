@@ -188,10 +188,11 @@ const HONEYPOT_BUTTON_TEXT = '🚫 防脚本陷阱 · 点此直接锁定';
  * Generates an inline-button anti-spam challenge for either `emoji` (odd-one-out / semantic pick, 3x3)
  * or `quiz` (local commonsense 2x2).
  */
-export function generateInlineChallenge(mode = 'emoji', verifyId = 'test', enableHoneypot = true) {
+export function generateInlineChallenge(mode = 'emoji', verifyId = 'test', enableHoneypot = true, step = 0) {
+  const stepSuffix = Number(step) > 0 ? `:${Math.trunc(Number(step))}` : '';
   const withTrap = (rows) =>
     enableHoneypot
-      ? [...rows, [{ text: HONEYPOT_BUTTON_TEXT, callback_data: `v:${verifyId}:trap` }]]
+      ? [...rows, [{ text: HONEYPOT_BUTTON_TEXT, callback_data: `v:${verifyId}:trap${stepSuffix}` }]]
       : rows;
 
   if (mode === 'quiz') {
@@ -199,8 +200,8 @@ export function generateInlineChallenge(mode = 'emoji', verifyId = 'test', enabl
     const options = shuffle([q.ok, ...q.bad]);
     const correctIndex = options.indexOf(q.ok);
     const keyboard = withTrap([
-      options.slice(0, 2).map((opt, idx) => ({ text: opt, callback_data: `v:${verifyId}:${idx}` })),
-      options.slice(2, 4).map((opt, idx) => ({ text: opt, callback_data: `v:${verifyId}:${idx + 2}` })),
+      options.slice(0, 2).map((opt, idx) => ({ text: opt, callback_data: `v:${verifyId}:${idx}${stepSuffix}` })),
+      options.slice(2, 4).map((opt, idx) => ({ text: opt, callback_data: `v:${verifyId}:${idx + 2}${stepSuffix}` })),
     ]);
     return {
       correctIndex,
@@ -219,7 +220,7 @@ export function generateInlineChallenge(mode = 'emoji', verifyId = 'test', enabl
       [0, 3, 6].map((rowStart) =>
         cells.slice(rowStart, rowStart + 3).map((icon, offset) => ({
           text: icon,
-          callback_data: `v:${verifyId}:${rowStart + offset}`,
+          callback_data: `v:${verifyId}:${rowStart + offset}${stepSuffix}`,
         }))
       )
     );
@@ -237,7 +238,7 @@ export function generateInlineChallenge(mode = 'emoji', verifyId = 'test', enabl
     [0, 3, 6].map((rowStart) =>
       picked.slice(rowStart, rowStart + 3).map((item, offset) => ({
         text: item.icon,
-        callback_data: `v:${verifyId}:${rowStart + offset}`,
+        callback_data: `v:${verifyId}:${rowStart + offset}${stepSuffix}`,
       }))
     )
   );
@@ -288,7 +289,8 @@ export function generateStickerChallenge(
   stickerChallenges = [],
   verifyId = 'test',
   enableHoneypot = true,
-  excludeId = ''
+  excludeId = '',
+  step = 0
 ) {
   const valid = (stickerChallenges || []).filter(
     (c) => c?.fileId && c?.question && c?.answer && Array.isArray(c.wrong) && c.wrong.length > 0
@@ -299,18 +301,19 @@ export function generateStickerChallenge(
   const chosen = pool[randomInt(pool.length)] || valid[0];
   const options = shuffle([chosen.answer, ...chosen.wrong.slice(0, 3)]);
   const correctIndex = options.indexOf(chosen.answer);
+  const stepSuffix = Number(step) > 0 ? `:${Math.trunc(Number(step))}` : '';
 
   const rows = [];
   for (let i = 0; i < options.length; i += 2) {
     rows.push(
       options.slice(i, i + 2).map((opt, offset) => ({
         text: opt,
-        callback_data: `v:${verifyId}:${i + offset}`,
+        callback_data: `v:${verifyId}:${i + offset}${stepSuffix}`,
       }))
     );
   }
   if (enableHoneypot) {
-    rows.push([{ text: HONEYPOT_BUTTON_TEXT, callback_data: `v:${verifyId}:trap` }]);
+    rows.push([{ text: HONEYPOT_BUTTON_TEXT, callback_data: `v:${verifyId}:trap${stepSuffix}` }]);
   }
 
   return {
@@ -1897,12 +1900,20 @@ async function handleAdminSupergroupMessage(env, requestOrigin, msg, config) {
   }
 
   if (parsed) {
+    // In Telegram Forum Topics, an unquoted message still carries `reply_to_message` pointing to
+    // the topic creation service message (`message_id === threadId`). Treat that as no explicit quote
+    // so `/del` cleanly falls back to recalling the latest reply.
+    const rawReply = msg.reply_to_message;
+    const isImplicitTopicRoot =
+      Boolean(rawReply?.forum_topic_created) ||
+      (rawReply?.message_id != null && Number(rawReply.message_id) === Number(threadId));
+    const explicitReplyToId = rawReply && !isImplicitTopicRoot ? rawReply.message_id : null;
     const handled = await runVisitorCommand(env, requestOrigin, targetUid, parsed.cmd, {
       mode: 'topic',
       chatId: msg.chat.id,
       threadId,
       messageId: msg.message_id,
-      replyToMessageId: msg.reply_to_message?.message_id || null,
+      replyToMessageId: explicitReplyToId,
       config,
     });
     if (handled) return;
@@ -1934,9 +1945,9 @@ async function handleAdminSupergroupMessage(env, requestOrigin, msg, config) {
 async function handleCallbackQuery(env, requestOrigin, cq, config) {
   const data = String(cq.data || '');
 
-  // 1. Verification inline button (Emoji or Quiz): v:<verifyId>:<choiceIdx>
+  // 1. Verification inline button (Emoji, Quiz, or Sticker Quiz): v:<verifyId>:<choiceIdx>[:<step>]
   if (data.startsWith('v:')) {
-    const [, verifyId, idxStr] = data.split(':');
+    const [, verifyId, idxStr, stepStr] = data.split(':');
     const state = await safeGetJSON(env.TOPIC_MAP, `chal:${verifyId}`, null);
     if (!state) {
       await tgCall(env, 'answerCallbackQuery', {
@@ -1948,6 +1959,26 @@ async function handleCallbackQuery(env, requestOrigin, cq, config) {
     }
     if (String(cq.from.id) !== String(state.userId)) {
       await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: '仅限本人点击', show_alert: true });
+      return;
+    }
+
+    const currentStep = Math.max(0, Math.trunc(Number(state.step || 0)));
+    const callbackStep = stepStr !== undefined ? Number(stepStr) : 0;
+    if (!Number.isInteger(callbackStep) || callbackStep !== currentStep) {
+      await tgCall(env, 'answerCallbackQuery', {
+        callback_query_id: cq.id,
+        text: '题目已刷新，请点击最新选项。',
+      }).catch(() => {});
+      return;
+    }
+
+    // Atomic per-step tap lock defeats concurrent 9-button blast scripts and double-tap races
+    const tapClaimed = await claimVerifyOnce(env, `vclaim:tap:${verifyId}:${callbackStep}`, 600);
+    if (!tapClaimed) {
+      await tgCall(env, 'answerCallbackQuery', {
+        callback_query_id: cq.id,
+        text: '正在处理中，请稍候…',
+      }).catch(() => {});
       return;
     }
 
@@ -2008,7 +2039,17 @@ async function handleCallbackQuery(env, requestOrigin, cq, config) {
       const cooldownMins = Math.max(1, Number(config.pmBot.cooldownMinutes || 10));
       const nextFails = (Number(state.failures) || 0) + 1;
 
-      if (nextFails >= maxFails) {
+      let atomicBudgetOk = true;
+      if (maxFails <= 1) {
+        atomicBudgetOk = false;
+      } else {
+        const store = getStore(env);
+        if (store?.checkRateLimit) {
+          atomicBudgetOk = await store.checkRateLimit(`vfail:${state.userId}`, maxFails - 1, cooldownMins * 60);
+        }
+      }
+
+      if (!atomicBudgetOk || nextFails >= maxFails) {
         await env.TOPIC_MAP.put(`verify_cool:${state.userId}`, '1', { expirationTtl: cooldownMins * 60 });
         await env.TOPIC_MAP.delete(`verify_cool_hint:${state.userId}`);
         await env.TOPIC_MAP.delete(`chal:${verifyId}`);
@@ -2035,14 +2076,16 @@ async function handleCallbackQuery(env, requestOrigin, cq, config) {
         return;
       }
 
-      // 1st mistake -> reshuffle brand new challenge to defeat brute-force scripts!
+      // 1st mistake -> reshuffle brand new challenge with incremented step nonce to defeat stale replays!
+      const nextStep = currentStep + 1;
       let refreshed;
       if (state.mode === 'sticker_quiz') {
         const nextStickerChal = generateStickerChallenge(
           config.pmBot.stickerChallenges,
           verifyId,
           config.pmBot.enableHoneypot !== false,
-          state.stickerChallengeId || ''
+          state.stickerChallengeId || '',
+          nextStep
         );
         if (nextStickerChal) {
           if (
@@ -2069,19 +2112,22 @@ async function handleCallbackQuery(env, requestOrigin, cq, config) {
         refreshed = generateInlineChallenge(
           state.mode === 'quiz' ? 'quiz' : 'emoji',
           verifyId,
-          config.pmBot.enableHoneypot !== false
+          config.pmBot.enableHoneypot !== false,
+          nextStep
         );
       }
       state.failures = nextFails;
+      state.step = nextStep;
       state.correctIndex = refreshed.correctIndex;
       await safePutJSON(env.TOPIC_MAP, `chal:${verifyId}`, state, { expirationTtl: 300 });
+      await env.TOPIC_MAP.put(`user_challenge:${state.userId}`, verifyId, { expirationTtl: 300 }).catch(() => {});
 
       const remaining = maxFails - nextFails;
       await tgCall(env, 'answerCallbackQuery', {
         callback_query_id: cq.id,
         text: `❌ 选错了，已换新题！还剩 ${remaining} 次机会`,
         show_alert: true,
-      });
+      }).catch(() => {});
       await tgCall(env, 'editMessageText', {
         chat_id: cq.message.chat.id,
         message_id: cq.message.message_id,
@@ -2102,10 +2148,18 @@ async function handleCallbackQuery(env, requestOrigin, cq, config) {
       await invalidateVisitorSummaryCache(env).catch(() => {});
     }
     await env.TOPIC_MAP.delete(`needs_verify:${state.userId}`);
-    await env.TOPIC_MAP.delete(`chal:${verifyId}`);
-    await env.TOPIC_MAP.delete(`user_challenge:${state.userId}`);
     await env.TOPIC_MAP.delete(`verify_cool:${state.userId}`);
     await env.TOPIC_MAP.delete(`verify_cool_hint:${state.userId}`);
+
+    // Atomic completion claim guarantees pending messages can never be replayed twice
+    const doneClaimed = await claimVerifyOnce(env, `vclaim:done:${verifyId}`, 600);
+    if (!doneClaimed) {
+      await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: '✅ 验证已通过 🌸' }).catch(() => {});
+      return;
+    }
+
+    await env.TOPIC_MAP.delete(`chal:${verifyId}`);
+    await env.TOPIC_MAP.delete(`user_challenge:${state.userId}`);
     if (state.stickerMessageId && cq.message?.chat?.id) {
       await tgCall(env, 'deleteMessage', {
         chat_id: cq.message.chat.id,
@@ -2113,7 +2167,10 @@ async function handleCallbackQuery(env, requestOrigin, cq, config) {
       }).catch(() => {});
     }
 
-    await tgCall(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: '✅ 验证通过！现在可以发消息啦 🌸' });
+    await tgCall(env, 'answerCallbackQuery', {
+      callback_query_id: cq.id,
+      text: '✅ 验证通过！现在可以发消息啦 🌸',
+    }).catch(() => {});
     const hasPending = Array.isArray(state.pending) && state.pending.length > 0;
     const doneText = hasPending
       ? '✅ <b>人机验证已通过！</b>您的消息已自动送达给主人，请耐心等待回复（也可继续直接打字补充）🌸'
@@ -2685,7 +2742,7 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
   if (chatType === 'group' || chatType === 'supergroup') {
     const parsed = extractCommand(msg.text || '');
     if (!parsed) return;
-    const myBot = (env.BOT_USERNAME || '').replace(/^@/, '').toLowerCase();
+    const myBot = (env.BOT_USERNAME || config.botUsername || '').replace(/^@/, '').toLowerCase();
     if (parsed.mention && myBot && parsed.mention !== myBot) return;
 
     if (parsed.cmd === 'bind') {
@@ -3069,6 +3126,22 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
       return;
     }
 
+    const verified = await env.TOPIC_MAP.get(`verified:${uid}`);
+    const isTrusted = verified === 'trusted';
+
+    // Layer 2 & 4: Evaluate de-obfuscated keyword blocklist BEFORE rate-limit KV writes so
+    // blocked-keyword floods can never exhaust Cloudflare's free daily KV write quota.
+    const risk = !isAdmin && !isTrusted ? assessIncomingRisk(msg, config.pmBot) : null;
+    if (risk?.isBlockedKeyword) {
+      const kwMuted = await env.TOPIC_MAP.get(`kw_spam_cool:${uid}`);
+      if (!kwMuted) {
+        const cooldownMins = Math.max(1, Number(config.pmBot.cooldownMinutes || 10));
+        await env.TOPIC_MAP.put(`kw_spam_cool:${uid}`, '1', { expirationTtl: cooldownMins * 60 }).catch(() => {});
+        await recordBlockedSpam(env, config);
+      }
+      return;
+    }
+
     const allowed = await checkRateLimit(env, `rl:msg:${uid}`, 40, 60);
     if (!allowed) return;
 
@@ -3081,17 +3154,8 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
       return;
     }
 
-    const verified = await env.TOPIC_MAP.get(`verified:${uid}`);
     const needsVerify = await env.TOPIC_MAP.get(`needs_verify:${uid}`);
     const verifyMode = config.pmBot.verificationMode || (config.pmBot.enableVerification ? 'emoji' : 'off');
-    const isTrusted = verified === 'trusted';
-
-    // Layer 2 & 4: Evaluate de-obfuscated keyword blocklist & risk signals (<1ms local CPU)
-    const risk = !isAdmin && !isTrusted ? assessIncomingRisk(msg, config.pmBot) : null;
-    if (risk?.isBlockedKeyword) {
-      await recordBlockedSpam(env, config);
-      return;
-    }
 
     if (!isAdmin && verifyMode !== 'off' && (!verified || needsVerify)) {
       // Short-circuit cooldown before external CAS lookup to save subrequests under spam bursts

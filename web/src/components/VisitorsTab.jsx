@@ -251,13 +251,21 @@ export default function VisitorsTab({
     []
   );
 
-  const loadList = async (q = search, f = filter) => {
+  const listSeqRef = useRef(0);
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
+
+  const loadList = async (q = searchRef.current, f = filterRef.current) => {
+    const seq = ++listSeqRef.current;
     try {
       setLoading(true);
       const params = new URLSearchParams();
       if (q) params.set('q', q);
       if (f && f !== 'all') params.set('filter', f);
       const res = await apiRequest(`/api/admin/visitors?${params.toString()}`);
+      if (seq !== listSeqRef.current) return;
       setVisitors(res.items || []);
       setStats(res.stats || stats);
       if (Array.isArray(res.sourceStats)) {
@@ -280,9 +288,9 @@ export default function VisitorsTab({
         blockedToday: typeof res.blockedToday === 'number' ? res.blockedToday : undefined,
       });
     } catch (err) {
-      onToast(err.message);
+      if (seq === listSeqRef.current) onToast(err.message);
     } finally {
-      setLoading(false);
+      if (seq === listSeqRef.current) setLoading(false);
     }
   };
 
@@ -865,9 +873,10 @@ export default function VisitorsTab({
       const res = await apiRequest(`/api/admin/visitors/${encodeURIComponent(uid)}/reply`, {
         method: 'POST',
         body,
+        timeoutMs: photo ? 30000 : 15000,
       });
       historySeqRef.current += 1;
-      loadList(search, filter);
+      loadList(searchRef.current, filterRef.current);
       // Admin switched to another visitor while the request was in flight: leave that drawer alone
       if (activeUidRef.current === uid) {
         if (res.visitor) setActiveVisitor(res.visitor);
@@ -953,7 +962,7 @@ export default function VisitorsTab({
         loadVisitorHistory(uid, { silent: true });
         onToast('🗑️ 已撤回发给对方的该条消息');
       }
-      loadList(search, filter);
+      loadList(searchRef.current, filterRef.current);
       unhide();
     } catch (err) {
       // Bring the bubble back and say why (e.g. past Telegram's 48-hour limit)
@@ -1006,14 +1015,17 @@ export default function VisitorsTab({
 
   const handleReview = async (action) => {
     if (!activeVisitor) return;
+    const uid = String(activeVisitor.userId);
     try {
       setActionBusy(true);
       haptic(action === 'ban' ? 'warning' : 'success');
-      const res = await apiRequest(`/api/admin/visitors/${encodeURIComponent(activeVisitor.userId)}/review`, {
+      historySeqRef.current += 1;
+      const res = await apiRequest(`/api/admin/visitors/${encodeURIComponent(uid)}/review`, {
         method: 'POST',
         body: { action },
       });
-      if (res.visitor) {
+      historySeqRef.current += 1;
+      if (res.visitor && activeUidRef.current === uid) {
         setActiveVisitor(res.visitor);
       }
       if (res.alreadyHandled) {
@@ -1023,7 +1035,7 @@ export default function VisitorsTab({
       } else {
         onToast('🚫 已拉黑该访客');
       }
-      loadList(search, filter);
+      loadList(searchRef.current, filterRef.current);
     } catch (err) {
       onToast(err.message);
     } finally {
@@ -1033,15 +1045,20 @@ export default function VisitorsTab({
 
   const runAction = async (action, extra = {}) => {
     if (!activeVisitor) return;
+    const uid = String(activeVisitor.userId);
     try {
       setActionBusy(true);
       haptic(action === 'ban' ? 'warning' : 'medium');
-      const res = await apiRequest(`/api/admin/visitors/${activeVisitor.userId}/action`, {
+      historySeqRef.current += 1;
+      const res = await apiRequest(`/api/admin/visitors/${uid}/action`, {
         method: 'POST',
         body: { action, ...extra },
       });
-      setActiveVisitor(res.visitor);
-      setNoteDraft(res.visitor.note || '');
+      historySeqRef.current += 1;
+      if (activeUidRef.current === uid) {
+        setActiveVisitor(res.visitor);
+        setNoteDraft(res.visitor.note || '');
+      }
       const labels = {
         ban: '🚫 已拉黑该访客',
         unban: '✅ 已解除拉黑',
@@ -1052,7 +1069,7 @@ export default function VisitorsTab({
         note: '📝 备注已保存',
       };
       onToast(labels[action] || '操作完成');
-      loadList(search, filter);
+      loadList(searchRef.current, filterRef.current);
     } catch (err) {
       onToast(err.message);
     } finally {
@@ -1062,17 +1079,22 @@ export default function VisitorsTab({
 
   const handleClearHistory = async (mode) => {
     if (!activeVisitor) return;
+    const uid = String(activeVisitor.userId);
     try {
       setActionBusy(true);
       haptic('warning');
-      const res = await apiRequest(`/api/admin/visitors/${activeVisitor.userId}/clear`, {
+      historySeqRef.current += 1;
+      const res = await apiRequest(`/api/admin/visitors/${uid}/clear`, {
         method: 'POST',
         body: { mode },
       });
-      setActiveVisitor(res.visitor);
-      setHistoryData(EMPTY_HISTORY);
-      setShowClearConfirm(false);
-      setDrawerView('profile');
+      historySeqRef.current += 1;
+      if (activeUidRef.current === uid) {
+        setActiveVisitor(res.visitor);
+        setHistoryData(EMPTY_HISTORY);
+        setShowClearConfirm(false);
+        setDrawerView('profile');
+      }
       if (mode === 'full') {
         const parts = ['🧹 已清空归档记录'];
         if (res.deletedTopic) parts.push('已删除管理群话题');
@@ -1081,7 +1103,7 @@ export default function VisitorsTab({
       } else {
         onToast('🧹 已清空该访客的图片、链接与统计');
       }
-      loadList(search, filter);
+      loadList(searchRef.current, filterRef.current);
     } catch (err) {
       onToast(err.message);
     } finally {

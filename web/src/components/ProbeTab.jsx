@@ -58,6 +58,7 @@ function pickBestLatencyLine(latency) {
 export default function ProbeTab({ probeConfig, isAdmin, onOpenSettings, onToast }) {
   const [probe, setProbe] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState('全部');
   const [expandedId, setExpandedId] = useState(null);
@@ -66,10 +67,13 @@ export default function ProbeTab({ probeConfig, isAdmin, onOpenSettings, onToast
     try {
       if (force) setRefreshing(true);
       else setLoading(true);
+      setLoadError('');
       const res = await apiRequest(`/api/probe${force ? '?force=1' : ''}`);
       setProbe(res);
     } catch (err) {
-      onToast(err.message);
+      const msg = err?.message || '探针接口请求失败，请稍后重试';
+      setLoadError(msg);
+      onToast(msg);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -98,6 +102,12 @@ export default function ProbeTab({ probeConfig, isAdmin, onOpenSettings, onToast
     return ['全部', ...Array.from(set)];
   }, [nodes]);
 
+  useEffect(() => {
+    if (selectedGroup !== '全部' && !groups.includes(selectedGroup)) {
+      setSelectedGroup('全部');
+    }
+  }, [groups, selectedGroup]);
+
   const filteredNodes = useMemo(() => {
     if (selectedGroup === '全部') return nodes;
     return nodes.filter((n) => n.group === selectedGroup);
@@ -111,6 +121,35 @@ export default function ProbeTab({ probeConfig, isAdmin, onOpenSettings, onToast
       <div className="card empty-state">
         <RefreshCw size={22} className="spin" color="var(--accent)" />
         <div style={{ marginTop: 10 }}>正在拉取探针节点状态…</div>
+      </div>
+    );
+  }
+
+  if (loadError && !probe) {
+    return (
+      <div className="card empty-state">
+        <div style={{ fontSize: 28, marginBottom: 8 }}>⚠️</div>
+        <div style={{ fontWeight: 700, color: 'var(--text)', fontSize: 15 }}>
+          探针状态拉取失败
+        </div>
+        <div style={{ marginTop: 6, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
+          {loadError}
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 14 }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={refreshing}
+            onClick={() => loadProbe(true)}
+          >
+            <RefreshCw size={13} className={refreshing ? 'spin' : ''} /> 点击重试
+          </button>
+          {isAdmin && (
+            <button type="button" className="btn btn-soft btn-sm" onClick={() => onOpenSettings('probe')}>
+              检查探针配置
+            </button>
+          )}
+        </div>
       </div>
     );
   }

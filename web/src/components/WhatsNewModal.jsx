@@ -11,6 +11,27 @@ export const SEEN_VERSION_STORAGE_KEY = 'rose_seen_version';
 
 export const RECENT_RELEASES = [
   {
+    version: '2.3.1',
+    url: 'https://github.com/mango0114/rose-panel-bot/releases/tag/v2.3.1',
+    items: [
+      {
+        tag: '安全',
+        tone: 'fix',
+        text: '内联人机验证接入原子并发锁与步骤校验（阻断脚本并发扫格子与双击重投），并收紧 /api/sticker 与 /api/avatar 代理权限防越权访问',
+      },
+      {
+        tag: '修复',
+        tone: 'fix',
+        text: '屏蔽词刷屏改为冷却窗口去重（每窗口至多 1 次 KV 写入）+ D1 原子拦截统计，防刷爆免费 KV 写入额度；修复话题群不引用 /del 失效与群聊 @otherbot 误答',
+      },
+      {
+        tag: '修复',
+        tone: 'imp',
+        text: '探针超时改为重试卡片不再误报未配置；补齐直聊发送队列超时、访客轮询竞态防护、全局 ErrorBoundary、桌面端海报下载与离屏 .tgs 动图自动暂停',
+      },
+    ],
+  },
+  {
     version: '2.3.0',
     url: 'https://github.com/mango0114/rose-panel-bot/releases/tag/v2.3.0',
     items: [

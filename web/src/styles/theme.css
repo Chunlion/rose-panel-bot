@@ -2118,9 +2118,12 @@ select {
 
 .chat-photo {
   display: block;
+  min-width: 96px;
+  min-height: 96px;
   max-width: 190px;
   max-height: 190px;
   border-radius: 12px;
+  background: var(--bg-soft);
   object-fit: cover;
   cursor: pointer;
   margin-bottom: 4px;
