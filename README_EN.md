@@ -21,7 +21,7 @@
   <a href="#sponsor">🧧 Sponsors</a>
 </p>
 
-<sub><b>Zero-group Anti-Spam Telegram PM Bot where you chat, view stickers & send photos right inside the panel</b> — Native <b>iPhone Duo Foldable / iPad / Desktop Split-View</b> Layout · +400% Faster In-Panel Chat Sync + Full-History Pagination & Search on Cloudflare D1 · In-Panel Mini Vinyl Turntable (Auto >20MB Lossless DM Routing) & Optional Pixel Pets · Bespoke Vector Enamel Badges · Liquid-Glass Dock · 5-Layer Shield + 5 Verification Modes (incl. Zero-Key Curve Drag) · <b>0.2-Second Personal Panel</b> on Cloudflare Workers Free Tier</sub>
+<sub><b>Zero-group Anti-Spam Telegram PM Bot where you chat, view stickers & send photos right inside the panel</b> — 5-Layer Shield + 5 Verification Modes (incl. Zero-Key Self-Hosted Curve Drag) · +400% Faster In-Panel Chat Sync + Full-History Pagination & Search on Cloudflare D1 · In-Panel Mini Vinyl Turntable (Auto >20MB Lossless DM Routing) & Optional Pixel Pets · Liquid-Glass Dock · <b>0.2-Second Personal Panel</b>, responsive across Phones, Foldables, Tablets & Desktop on Cloudflare Workers Free Tier</sub>
 
 </div>
 
@@ -31,30 +31,7 @@
 
 ---
 
-## <img src="docs/assets/stickers/sparkle.webp" width="24" height="24" align="absmiddle" /> Native iPhone Duo Foldable & Wide-Screen Showcase (v2.2.0 Real-Device Captures)
-
-Built for **iPhone Duo's unfolded inner canvas** (and equally crisp on iPad & desktop): eliminates side letterboxing with a full-bleed responsive multi-column layout that live-adapts on fold/unfold while respecting system safe areas.
-
-<div align="center">
-  <img src="docs/assets/duo/duo-before-after.webp" alt="iPhone Duo Before vs After responsive adaptation: narrow centered column upgraded to full-width dual-column card with mini vinyl turntable and liquid-glass dock" width="98%" />
-  <br /><br />
-  <img src="docs/assets/duo/duo-day-dusk-night.webp" alt="Stepless Day / Dusk / Night dimming, persistent in-panel music playback, and optional cross-tab pixel pet on iPhone Duo" width="98%" />
-  <br /><br />
-  <img src="docs/assets/duo/duo-productivity.webp" alt="iPhone Duo Visitors Split View live chat alongside 2-column multi-line server probe metrics" width="98%" />
-  <br /><br />
-  <img src="docs/assets/duo/duo-settings-grid.webp" alt="iPadOS-style sidebar Settings on iPhone Duo: 5 theme palettes, independent turntable & pet switches, sticker quiz bank, and 5-layer anti-spam shield" width="98%" />
-  <br /><br />
-  <img src="docs/assets/duo/duo-details.webp" alt="1-tap scene status presets with animated stickers and Cloudflare D1 storage management" width="98%" />
-</div>
-
-- **Full-Width Multi-Column Layouts**: Dual-column Personal Card (profile + admin strip + Mini Vinyl Turntable left; socials + playlist + etiquette right), **Master-Detail Split View** in Visitors (browse list on the left while chatting live on the right), 2-column Sites & Probe grids, and iPadOS-style sidebar Settings.
-- **In-Panel Mini Vinyl Turntable & Smart >20MB Lossless Routing**: Streams owner-forwarded Telegram audio via HMAC-signed Range (`206`) proxy across tabs (compact top-bar pill when browsing other tabs). Lightweight session-cached `HEAD` probing automatically routes >20MB lossless tracks or unsupported codecs straight to zero-egress Bot DM (`sendAudio`). Independently toggleable in Settings.
-- **Optional Pixel Pets (Off by Default) + Thermal-Free 1Hz Progress Isolation**: 4 selectable pixel companions (Rose Bunny, Orange Cat, Shiba, Starlight Spirit) with customizable allowed roaming tabs — disabled by default for maximum smoothness on older devices; 1Hz isolated audio progress subscriptions + rAF-coalesced daylight scrubbing keep playback + theme dimming cool and stutter-free.
-- **Refined Liquid-Glass Dock & Bespoke Vector Enamel Badges**: Internal prism refraction keeps the frosted-glass dock luminous even over blank wide-screen canvases; optional Group Check-in Achievement Wall upgraded to 8 zero-power theme-adaptive SVG enamel medallions with live progress bars and a dedicated hide switch.
-
----
-
-## <img src="docs/assets/stickers/mail.webp" width="24" height="24" align="absmiddle" /> Live Motion Showcase (4 Animated Walkthroughs)
+## <img src="docs/assets/stickers/mail.webp" width="24" height="24" align="absmiddle" /> Live Motion Showcase
 
 ### 1 · Direct In-Panel Chat & Phone Album Photo Replies
 
@@ -62,8 +39,8 @@ Built for **iPhone Duo's unfolded inner canvas** (and equally crisp on iPad & de
   <img src="docs/assets/demo-chat.webp" alt="Direct in-panel chat, album photo upload, and Forum Topic sync" width="94%" />
 </div>
 
-- Tap **`💬 聊过` (Chat)** on any visitor card to view the last 60 two-way bubbles, **type text, pick any photo from your phone album (JPG / PNG / WebP / GIF, up to 10 MB), view signed static/video/Lottie stickers directly inside the chat, and recall messages in 1 tap**;
-- **Works out-of-the-box without a group**: set `ADMIN_IDS` for Bot DM direct push (quote-reply to respond), or send `/bind` in a private Topics group anytime to switch into per-visitor Forum Topics (`/del` recalls from topics); **syncs emoji reactions bidirectionally** between visitor PMs and admin inbox, while photos & links auto-archive by sender (`Visitor` / `Me`).
+- Tap **`💬 聊过` (Chat)** on any visitor card to browse history, **type text, pick any photo from your phone album (JPG / PNG / WebP / GIF, up to 10 MB), view signed static/video/Lottie stickers directly inside the chat, and recall messages in 1 tap**; binding Cloudflare D1 accelerates sync by +400% and unlocks unlimited pagination & full-history search.
+- **Works out-of-the-box without a group**: set `ADMIN_IDS` for Bot DM direct push (quote-reply to respond), or send `/bind` in a private Topics group anytime to switch into per-visitor Forum Topics (`/del` recalls from topics); **syncs emoji reactions bidirectionally**, while photos & links auto-archive by sender (`Visitor` / `Me`).
 
 ### 2 · First-Time Stranger `/start` Sticker Quiz (Auto-Switch on Wrong Tap)
 
@@ -72,62 +49,7 @@ Built for **iPhone Duo's unfolded inner canvas** (and equally crisp on iPad & de
 </div>
 
 - Saving your welcome text auto-syncs Telegram's pre-Start intro box; strangers tapping **Start** (`/start`) get challenged immediately — send `/add` in PM (or pull any sticker pack inside Settings) to turn **static or animated stickers** into visual quizzes in 3 seconds;
-- **Reshuffle on error**: multi-quiz banks immediately switch to another sticker (single-quiz banks re-randomize button order) with a script-trap decoy; passing grants 1–3650 days of direct PM access with optional **auto-reply & up to 50 keyword rules**.
-
-### 3 · 0.2-Second Personal Panel & 224×84 Pixel Day/Night Bubble Slider
-
-<div align="center">
-  <img src="docs/assets/demo-panel.webp" alt="Photo archive, live multi-protocol probe refresh, private sites, and 224x84 pixel Day/Night slider" width="94%" />
-</div>
-
-- **224×84 Pixel Day/Night Bubble Slider & 5 Themes + Frosted Glass Dock**: scrub the crystal magnifier to toggle **Dark / Follow Telegram / Light** with a full-screen circular View Transition ripple synced to Telegram chrome; choose from **5 palettes (Rose / Ocean / Matcha / Lavender / Mono)** and **Solid / Frosted Glass** bottom dock styles with 0ms edge-injected splash and **customizable bottom navigation order & default landing tab**;
-- **Portable Playlist on the Go & 1-Tap Scene Statuses**: whenever you hear a track you like on Telegram (music channels, groups, or music bots), just forward it directly to your own bot (multi-select supported) and your card automatically organizes it into a **"🎵 Recently Listening"** playlist (auto-hidden when empty; visitors tap **"🎧 听这首"** for zero-egress native `sendAudio` playback with `/start song_<id>` deep-link fallback and zero `file_id` exposure); tap the card status pill for 1-tap scene presets, 12 built-in animated stickers (no Telegram Premium required), and isolated temporary auto-replies;
-- Filter exchanged photos by sender, with **unlimited cursor pagination & full-history message search** when D1 is bound; inspect live **Komari / Nezha (v1·v0) / NodeGet / Generic JSON** server metrics (with per-line **latency & packet loss display** for Komari — requires adding Ping Tasks in the Komari dashboard, currently Komari-only — plus optional offline & resource alerts, off by default) and **Public / 🔒 Private** site bookmarks; generate **light/dark shareable QR card posters with Open Graph previews, `src_` referral tracking, and monthly unique visitor counts**; swap animated `.webp` / `.webm` / `.tgs` emblems via `/set` with 3-way private avatar options.
-
-### 4 · Portable Playlist: Forward Songs Anywhere → Auto-Organized Card & Native Playback (iPhone Duo)
-
-<div align="center">
-  <img src="docs/assets/demo-music.webp" alt="iPhone Duo walkthrough: zero-command audio forwarding to card playlist, native sendAudio playback, and settings reorder" width="94%" />
-</div>
-
-- **Forward anywhere, auto-organized**: Whenever you come across a track you like on Telegram (music channels, groups, music bots, or friends — multi-select supported), simply forward the native audio directly to your bot in private chat (non-reply) with zero commands. RosePanel automatically organizes it into your card's **"🎵 Recently Listening"** playlist with title, artist, duration, and optional public channel post link (auto-hidden when empty, with a 1-tap `🗑️ Remove` undo button on the receipt).
-- **Zero-egress native delivery**: Visitors tap **"🎧 听这首"** to receive original-quality audio directly via Telegram `sendAudio` (zero Cloudflare egress, raw `file_id` never exposed to clients; cold visitors automatically fall back to `/start song_<id>` without bypassing PM verification), while owners can toggle visibility, rename, reorder, or delete tracks inside Settings.
-
----
-
-## <img src="docs/assets/stickers/sparkle.webp" width="24" height="24" align="absmiddle" /> More Highlights: Share Poster · `/add` Quizzes · `/set` Animated Emblems · 1-Click Fork Sync
-
-<div align="center">
-  <p><b>🪪 One-Tap Light & Dark QR Share Posters · Long-Press Save / Native Share / Copy Link</b></p>
-  <img src="docs/assets/showcase-share.png" alt="Light and dark rose-porcelain QR card share posters" width="96%" />
-  <br /><br />
-  <p><b>🎭 3-Second Sticker Quizzes via <code>/add</code> · Full Visual Anti-Spam Controls</b></p>
-  <img src="docs/assets/showcase-antispam.png" alt="Send any static or animated TG sticker via /add to create custom visual anti-spam quizzes" width="96%" />
-  <br /><br />
-  <p><b>✨ Animated Sticker Emblems via <code>/set</code> · Saved Collection & 0ms Edge Splash</b></p>
-  <img src="docs/assets/showcase-badges.png" alt="Send /set with any sticker or custom emoji to update the animated main emblem" width="96%" />
-  <br /><br />
-  <p><b>🔄 Fork Deploy · In-App Update Check & Feedback · 1-Click Fork Sync (100% Data Preserved)</b></p>
-  <img src="docs/assets/showcase-updater.png" alt="In-panel update check, feedback entry, and one-click Fork sync for Cloudflare deployments" width="96%" />
-</div>
-
-<details>
-<summary><b>📱 Expand 4-Tab Retina Static Mini App Gallery (Card · Sites · Probe · Dark Theme)</b></summary>
-
-<br />
-<div align="center">
-  <p><b>🪪 1 · Personal Card & Direct PM Wake-Up　｜　🌐 2 · Public & Private Dual-Layer Sites</b></p>
-  <img src="docs/assets/preview-row1.png" alt="1 Personal Card & Contact Etiquette · 2 Public & Private Sites" width="96%" />
-  <br /><br />
-  <p><b>📡 3 · Multi-Protocol Probe　｜　🛡️ 4 · 5-Layer Anti-Spam & Visitor List</b></p>
-  <img src="docs/assets/preview-row2.png" alt="3 Multi-Protocol Server Probe (Komari / Nezha / NodeGet / JSON) · 4 Visitors & 5-Layer Anti-Spam Shield" width="96%" />
-  <br /><br />
-  <p><b>🌙 Dark Rose-Obsidian Theme　｜　🖼️ Exchanged Photos Gallery & Link Archive (Filtered by Sender)</b></p>
-  <img src="docs/assets/preview-row3.png" alt="Dark Rose-Obsidian Theme & Exchanged Photos Gallery" width="96%" />
-</div>
-</details>
-
-> **🚀 Ready to deploy your own for free on Cloudflare?** → **[Grab the 4 items in 1 min & go live in 4 steps](#deploy)**
+- **Reshuffle on error**: multi-quiz banks immediately switch to another sticker (single-quiz banks re-randomize button order) with a script-trap decoy; passing grants 1–3650 days of direct PM access with optional **busy/offline auto-reply & up to 50 keyword rules**.
 
 ---
 
@@ -135,6 +57,8 @@ Built for **iPhone Duo's unfolded inner canvas** (and equally crisp on iPad & de
 
 <div align="center">
   <img src="docs/assets/shield-5layers-en.png" alt="RosePanel 5-Layer Anti-Spam Shield Mindmap: CAS Blacklist, Risk & De-Obfuscation, 5 Verification Modes + Honeypot, New-Visitor Probation & Review Queue, Post-Send Edit Guard" width="100%" />
+  <br /><br />
+  <img src="docs/assets/duo/showcase-curve-verify.webp" alt="v2.3.0 Self-Hosted Broken-Curve Drag-to-Connect CAPTCHA: Light & Dark Verified Preview" width="88%" />
 </div>
 
 Switch anytime inside **⚙️ Settings → 防骚扰验证 (Anti-Spam Verification)** (or disable verification for direct forwarding), with visual controls for **Zero-Key High-Risk Auto-Escalation**, **New Visitor Probation** (holds links, `@username` mentions, contact info, or forwarded messages from newly verified visitors for silent admin approval/ban with domain allowlists and ordered replay — zero message loss) and **6 grouped ad-phrase blocked keyword presets** (all off by default, toggle per phrase or add by group):
@@ -148,6 +72,67 @@ Switch anytime inside **⚙️ Settings → 防骚扰验证 (Anti-Spam Verificat
 | **🛡️ CF Turnstile Strict Mode** | 1-tap escalation during raids; native Cloudflare Turnstile inside Telegram WebApp with server-side `siteverify` | Auto-falls back to self-hosted Broken-Curve Drag if Turnstile keys aren't set |
 
 - **Security & Performance**: Full Telegram `initData` HMAC-SHA256 verification; `<0.1ms` in-memory admin auth + single-key overview cache (2 KV reads, 0 `KV.list` on normal load); `BOT_TOKEN` never touches the frontend.
+
+---
+
+## <img src="docs/assets/stickers/sparkle.webp" width="24" height="24" align="absmiddle" /> Personal Panel, Portable Playlist & Multi-Screen Split View
+
+### 3 · 0.2-Second Personal Panel & Stepless Pixel Day/Night Slider
+
+<div align="center">
+  <img src="docs/assets/demo-panel.webp" alt="Rose Porcelain Personal Panel, In-Panel Vinyl Turntable, Stepless Day/Night Slider & Multi-Protocol Server Probe" width="94%" />
+</div>
+
+- **5 Porcelain Palettes + Stepless Day/Night Dimming**: scrub the top pixel-bunny slider smoothly anywhere from Daylight to Dusk and Midnight across 5 low-saturation themes (Rose / Ocean / Celadon / Lavender / Mono) with a liquid-glass dock; includes `/set` animated sticker emblems, 12 built-in animated scene statuses (no TG Premium needed), and 4 optional pixel pets (off by default).
+- **Multi-Protocol Server Probe & Dual-Layer Sites**: pluggable **Komari (with per-line latency & packet loss) / Nezha (v1·v0) / NodeGet / Generic JSON** monitoring (with optional offline/resource alerts, off by default) + **Public / 🔒 Private** bookmarks, QR share posters, `src_` attribution, and monthly unique visitor stats.
+
+### 4 · Zero-Command Portable Playlist: Forward Songs → Auto-Organized Card & Native Playback
+
+<div align="center">
+  <img src="docs/assets/demo-music.webp" alt="Zero-command audio forwarding to card playlist, in-panel turntable playback, and native sendAudio delivery" width="94%" />
+</div>
+
+- **Forward anywhere, auto-organized**: forward any native Telegram audio (channels, groups, music bots, multi-select supported) directly to your bot to populate **"🎵 Recently Listening"** (auto-hidden when empty). Includes an independently toggleable **Mini Vinyl Turntable** (streams ≤20MB tracks continuously across tabs; auto-routes >20MB lossless files to zero-egress Bot DM via `sendAudio`).
+
+### 5 · Responsive Dual-Column Layout Across Foldables, Tablets & Desktop
+
+Automatically expands on unfolded foldables (such as iPhone Duo), iPads, and desktop screens — replacing narrow 520px margins with dual-column cards, Visitors Split View, 2-column Probe/Sites grids, and iPadOS sidebar Settings.
+
+<div align="center">
+  <img src="docs/assets/duo/duo-before-after.webp" alt="Foldable and wide-screen Before vs After dual-column adaptation with mini vinyl turntable and liquid-glass dock" width="96%" />
+</div>
+
+<details>
+<summary><b>📱 Expand Full Visual Gallery (Wide-Screen Shield / Probe / Themes / QR Posters / 4-Tab Mobile)</b></summary>
+
+<br />
+<div align="center">
+  <p><b>🛡️ Anti-Spam Suite: Sticker Quiz Bank · 5-Layer Shield · 6 Keyword Presets & Visitors Split View</b></p>
+  <img src="docs/assets/duo/duo-shield-all.webp" alt="Anti-Spam Suite: Sticker Quiz Bank, 5-Layer Shield, 6 Keyword Presets and Visitors Split View" width="96%" />
+  <br /><br />
+  <p><b>📡 2-Column Multi-Line Probe & Stepless Draggable Day/Night Slider</b></p>
+  <img src="docs/assets/duo/duo-probe-daynight.webp" alt="2-Column Multi-Line Probe and Midnight Sites with Draggable Day/Night Slider" width="96%" />
+  <br /><br />
+  <p><b>🎨 5 Porcelain Palettes · Turntable & Optional Pixel Pets · 12 Animated Statuses & D1 Sync</b></p>
+  <img src="docs/assets/duo/duo-visuals-details.webp" alt="5 Porcelain Palettes, Turntable & Pixel Pets, 12 Animated Statuses and D1 1-Click Sync" width="96%" />
+  <br /><br />
+  <p><b>🪪 Light & Dark QR Share Posters · Custom Sticker Emblems · In-Panel 1-Click Fork Sync</b></p>
+  <img src="docs/assets/showcase-share.png" alt="Light and dark rose-porcelain QR card share posters" width="96%" />
+  <br /><br />
+  <img src="docs/assets/showcase-badges.png" alt="Custom sticker emblem on Personal Card and animated status presets" width="96%" />
+  <br /><br />
+  <img src="docs/assets/showcase-updater.png" alt="In-panel update check, feedback entry, and one-click Fork sync" width="96%" />
+  <br /><br />
+  <p><b>📱 Mobile 4-Tab Gallery (Card · Sites · Probe · Dark Theme & Media Archive)</b></p>
+  <img src="docs/assets/preview-row1.png" alt="1 Personal Card & Contact Etiquette · 2 Public & Private Sites" width="96%" />
+  <br /><br />
+  <img src="docs/assets/preview-row2.png" alt="3 Multi-Protocol Server Probe · 4 Visitors & 5-Layer Anti-Spam Shield" width="96%" />
+  <br /><br />
+  <img src="docs/assets/preview-row3.png" alt="Dark Rose-Obsidian Theme & Exchanged Photos Gallery" width="96%" />
+</div>
+</details>
+
+> **🚀 Ready to deploy your own for free on Cloudflare?** → **[Grab the 4 items in 1 min & go live in 4 steps](#deploy)**
 
 ---
 

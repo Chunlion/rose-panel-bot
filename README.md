@@ -21,7 +21,7 @@
   <a href="#sponsor">🧧 赞助支持</a>
 </p>
 
-<sub><b>免建群即可收发私信、在面板里直接聊天发图的防广告 Telegram 机器人</b> — 原生适配 <b>iPhone Duo 折叠屏 / iPad / 桌面宽屏双栏</b> · 接入 Cloudflare D1 面板聊天提速 400%+ 并支持全历史翻页搜索 · 站内迷你黑胶留声机（超 20MB 无损自动分流私聊）与可选像素小宠物 · 高定矢量珐琅成就墙 · 液态磨砂玻璃底栏 · 五层防护 + 5 种人机验证（含免 Key 曲线缺口拖拽） · 附带 <b>0.2 秒启动个人面板</b>（5 套瓷感主题 / 像素无级昼夜滑块 / 多协议探针与掉线告警 / 双层小站），Cloudflare Workers 免费部署</sub>
+<sub><b>免建群即可收发私信、在面板里直接聊天发图的防广告 Telegram 机器人</b> — 五层防护 + 5 种人机验证（含免 Key 本地曲线缺口拖拽） · 接入 Cloudflare D1 面板聊天提速 400%+ 并支持全历史翻页搜索 · 站内迷你黑胶留声机（超 20MB 无损自动分流私聊）与可选像素小宠物 · 液态磨砂玻璃底栏 · <b>0.2 秒启动个人面板</b>（5 套瓷感主题 / 像素无级昼夜滑块 / 多协议探针与掉线告警 / 双层小站），适配手机 / 折叠屏 / 平板 / 桌面全端双栏，Cloudflare Workers 免费部署</sub>
 
 </div>
 
@@ -31,30 +31,7 @@
 
 ---
 
-## <img src="docs/assets/stickers/sparkle.webp" width="24" height="24" align="absmiddle" /> iPhone Duo 折叠屏 & 大屏原生双栏适配（v2.2.0 实机直出）
-
-针对 **iPhone Duo 展开内屏**（同步受益 iPad 与桌面宽屏）深度重构了响应式布局：告别 520px 居中窄栏两侧大留白，自动避让系统控制条与安全区，展开/折叠态实时无感切换。
-
-<div align="center">
-  <img src="docs/assets/duo/duo-before-after.webp" alt="RosePanel iPhone Duo 折叠屏适配前后对比：520px 居中窄栏到满屏双栏名片、黑胶留声机与液态玻璃底栏" width="98%" />
-  <br /><br />
-  <img src="docs/assets/duo/duo-day-dusk-night.webp" alt="iPhone Duo 无级昼夜调光（白天/黄昏/深夜）、跨页不断播听歌与可选像素小宠物" width="98%" />
-  <br /><br />
-  <img src="docs/assets/duo/duo-productivity.webp" alt="iPhone Duo 访客 Split View 双栏实时聊过与双列多线路节点探针" width="98%" />
-  <br /><br />
-  <img src="docs/assets/duo/duo-settings-grid.webp" alt="iPhone Duo iPadOS 侧边栏可视化设置：5 套配色、留声机与小宠物开关、表情包猜题库与五层防广告护盾" width="98%" />
-  <br /><br />
-  <img src="docs/assets/duo/duo-details.webp" alt="一键场景状态内置动图与 Cloudflare D1 数据存储及 Fork 一键同步" width="98%" />
-</div>
-
-- **宽屏分栏效率翻倍**：名片页左右双栏排布（左栏名片 + 站长待办 + 迷你黑胶留声机，右栏社交 + 歌单 + 来信礼仪）；访客页升级为 **Split View 左右分栏**（左选访客、右看资料与实时聊过）；小站与节点探针自动展开双列网格；设置抽屉切换为 iPadOS 风格侧边栏 + 吸底保存栏。
-- **站内迷你黑胶留声机 & 超 20MB 无损自动分流**：通过签名流式代理支持 Range 拖动与跨页不断播（切去访客/探针页时顶栏亮起紧凑播放胶囊）；自动探测 Telegram Bot API 20MB 上限与浏览器解码能力，超 20MB 无损曲目自动转为 **「🎧 私聊听」** 直发机器人原音质；可在「设置」独立开关。
-- **可选像素小宠物（默认关闭）+ 1Hz 进度隔离降温**：4 款像素小宠物（玫瑰小兔 / 奶橘小猫 / 元气小柴 / 星光小灵）收进设置按需开启，支持自定义允许出没的页面并跨页溜达进场；播放进度剥离出顶层状态、无级昼夜滑块接入 rAF 节流，低端机与大屏边听歌边调光依然流畅不发烫。
-- **液态磨砂玻璃底栏 & 高定矢量珐琅成就墙**：重绘液态玻璃底栏内部棱镜折射层（空白页面底色下依然通透）；群签到成就墙升级为 8 枚主题自适应纯矢量珐琅徽章 + 实时进度条 + 独立隐藏开关。
-
----
-
-## <img src="docs/assets/stickers/mail.webp" width="24" height="24" align="absmiddle" /> 动态功能演示（四段动态演示）
+## <img src="docs/assets/stickers/mail.webp" width="24" height="24" align="absmiddle" /> 核心功能动态演示
 
 ### 1 · 面板内直接聊天与手机相册选图发图
 
@@ -62,7 +39,7 @@
   <img src="docs/assets/demo-chat.webp" alt="面板内直接聊天、相册选图发送与管理群话题同步" width="94%" />
 </div>
 
-- 点开任意访客资料卡的 **「💬 聊过」** 即可查看最近 60 条双向对话气泡，**直接在小程序内打字、从手机相册任意选图（JPG / PNG / WebP / GIF，单张 ≤ 10 MB）发送、直接渲染静/动态/视频贴纸，并支持一键双向撤回**；
+- 点开任意访客资料卡的 **「💬 聊过」** 即可查看双向对话气泡，**直接在小程序内打字、从手机相册任意选图（JPG / PNG / WebP / GIF，单张 ≤ 10 MB）发送、直接渲染静/动态/视频贴纸，并支持一键双向撤回**；接入 Cloudflare D1 后同步提速 400%+，支持无限历史翻页与站内全文搜索。
 - **免建群开箱可用**：填好 `ADMIN_IDS` 即可用 Bot 私聊直推（引用推送直接回复），高频用户也可在私密话题群发一句 `/bind` 自动切换为独立话题收件箱（话题内支持 `/del` 撤回）；**支持访客 ↔ 站长 Emoji 表情回应双向同步**，往来图片与链接按发送方自动分类归档。
 
 ### 2 · 陌生人首次 `/start` 表情包双题验证（答错换新题）
@@ -72,62 +49,7 @@
 </div>
 
 - 保存欢迎语自动同步至 Telegram 顶部介绍框；陌生人点「开始」发 `/start` 立即出题：私聊发 `/add` 三秒（或在面板点 **「面板添加」** 拉贴纸包）即可用**静态 / 动态贴纸**出专属看图题；
-- **答错就洗牌**：多题立刻换新贴纸、单题则位置重新随机，题底带防脚本蜜罐陷阱（默认冷却防误触，切拉黑亦可在访客列表一键解封）；通过后 1–3650 天免验证直通私聊，并触发**免会员自动回复与最多 50 条关键词秒回**。
-
-### 3 · 0.2 秒启动个人面板 & 224×84 像素昼夜气泡滑块
-
-<div align="center">
-  <img src="docs/assets/demo-panel.webp" alt="往来图片相册、多协议探针实时刷新、私密小站与 224×84 像素昼夜滑块" width="94%" />
-</div>
-
-- **224×84 像素昼夜气泡滑块 & 5 套主题 + 玻璃底栏**：顶栏水晶放大镜可拖动切换 **夜晚深色 / 黄昏跟随 Telegram / 白天浅色**，松手以圆形波纹切换全屏主题并同步 TG 原生顶栏；内置 **玫瑰瓷 / 海洋蓝 / 抹茶绿 / 薰衣草 / 极简黑白** 5 套配色与实底/毛玻璃底栏，边缘开屏注入 + 本地缓存实现 0.2 秒秒开，支持**自定义底部导航顺序与默认首页**，升级新版自动弹出 **「✨ 近期更新」** 摘要；
-- **零指令随身歌单 & 一键场景状态**：随时随地在 Telegram 遇到喜欢的歌（音乐频道、群聊或音乐 Bot），随手转发给自己的 Bot 即可自动整理成名片 **「🎵 最近在听」** 随身歌单（没收歌时自动隐藏，访客点「🎧 听这首」由 Bot 原音质直发、零 CF 流量、公开配置不露 `file_id`）；点状态胶囊可一键切换场景预设、12 张内置动态小表情（非会员可用）与独立临时回执；
-- 往来图片相册按发送方一键筛选，接入 D1 后支持**全历史游标翻页与站内聊天全文搜索**；内置 **Komari / 哪吒（v1·v0）/ NodeGet / 通用 JSON** 可插拔探针（Komari 支持节点各线路**延迟与丢包显示**，需在 Komari 后台添加「延迟监测」任务，目前仅支持 Komari；可选掉线与资源超限告警，默认关闭）与 **公开 / 🔒 仅我可见** 双层书签；支持 **一键生成浅/深色名片分享海报、社交链接预览、`src_` 访客来源追踪、按人去重的本月访客数**，以及 `/set` 秒换动态贴纸主徽章与 3 选 1 隐私头像代理。
-
-### 4 · 随身歌单：随时随地转发音频 → 自动成单 & 原音质直发（iPhone Duo 双机联动）
-
-<div align="center">
-  <img src="docs/assets/demo-music.webp" alt="iPhone Duo 双机联动演示：站长私聊转发音频自动成单、访客点听原音质直发与设置页排序" width="94%" />
-</div>
-
-- **随手转发即成随身歌单**：随时随地在 Telegram 里遇到喜欢的歌（音乐频道、群聊、音乐 Bot 或好友发来的原生音频，支持一次多选转发），不用输任何指令，直接转发给自己的机器人私聊（非回复访客），面板会自动提取歌名、歌手、时长与公开频道原帖链接，整理成名片上的 **「🎵 最近在听」** 歌单（没收歌或关闭时自动隐藏，不占访客空间）；回执附带一键「🗑️ 移出歌单」撤回按钮。
-- **访客点听原音质直发（零 Cloudflare 流量）**：访客点 **「🎧 听这首」** 由机器人通过原生 `sendAudio` 直发音频与频道原帖按钮，前后端均不暴露原始 `file_id`；未启动过机器人的冷启动访客自动走 `/start song_<id>` 深链兜底且不影响正常私聊五层验证；设置页支持开关隐藏、改名、上下排序与删除。
-
----
-
-## <img src="docs/assets/stickers/sparkle.webp" width="24" height="24" align="absmiddle" /> 更多实机亮点：分享海报 · `/add` 出题 · `/set` 动态徽章 · 站内版本更新
-
-<div align="center">
-  <p><b>🪪 一键生成浅/深色二维码名片分享海报 · 长按存图 / 系统分享 / 复制名片链接</b></p>
-  <img src="docs/assets/showcase-share.png" alt="浅色与深色玫瑰瓷名片二维码分享海报" width="96%" />
-  <br /><br />
-  <p><b>🎭 私聊 <code>/add</code> 三秒录入贴纸验证题 · 全程面板可视化一键开关</b></p>
-  <img src="docs/assets/showcase-antispam.png" alt="一键发静/动态贴纸快捷设置图形验证题与防骚扰验证设置" width="96%" />
-  <br /><br />
-  <p><b>✨ 私聊 <code>/set</code> 秒换动态贴纸主徽章 · 收藏徽章库与 0 秒开屏同步</b></p>
-  <img src="docs/assets/showcase-badges.png" alt="私聊 /set 换动态贴纸主徽章与收藏徽章库" width="96%" />
-  <br /><br />
-  <p><b>🔄 Fork 部署 · 站内检查新版 / 意见反馈 · 一键同步更新（数据 100% 保留）</b></p>
-  <img src="docs/assets/showcase-updater.png" alt="Fork 部署新版站内检查、意见反馈与一键同步更新" width="96%" />
-</div>
-
-<details>
-<summary><b>📱 展开查看四大菜单静态超清实机画廊（名片 · 小站 · 探针 · 暗黑主题）</b></summary>
-
-<br />
-<div align="center">
-  <p><b>🪪 1 · 玫瑰瓷个人名片与一键发私信　｜　🌐 2 · 公开 / 私密双层个人小站</b></p>
-  <img src="docs/assets/preview-row1.png" alt="1 名片与来信礼仪 · 2 公开与私密双层小站" width="96%" />
-  <br /><br />
-  <p><b>📡 3 · 多合一节点探针　｜　🛡️ 4 · 五层防广告护盾与访客列表</b></p>
-  <img src="docs/assets/preview-row2.png" alt="3 多合一节点探针（Komari / 哪吒 / NodeGet / JSON） · 4 访客与五层防广告管理" width="96%" />
-  <br /><br />
-  <p><b>🌙 暗黑玫瑰瓷主题　｜　🖼️ 往来图片相册与链接清单（按「对方发来 / 我发出的」自动归档）</b></p>
-  <img src="docs/assets/preview-row3.png" alt="暗黑玫瑰瓷主题 · 往来图片相簿与链接分类归档" width="96%" />
-</div>
-</details>
-
-> **🚀 看完心动了？免费部署到你自己的 Cloudflare 只需 4 步** → **[先看「1 分钟备齐 4 样」直接上手](#deploy)** ｜ **[🐣 零基础保姆教程](docs/SETUP_GUIDE.md)**
+- **答错就洗牌**：多题立刻换新贴纸、单题则位置重新随机，题底带防脚本蜜罐陷阱（默认冷却防误触，切拉黑亦可在访客列表一键解封）；通过后 1–3650 天免验证直通私聊，并触发**忙碌/离线自动回复与最多 50 条关键词秒回**。
 
 ---
 
@@ -135,6 +57,8 @@
 
 <div align="center">
   <img src="docs/assets/shield-5layers.png" alt="RosePanel 五层防广告护盾思维导图：CAS 联防、风险去混淆、5 种人机验证与蜜罐、新访客观察期审核、防编辑偷改守卫" width="100%" />
+  <br /><br />
+  <img src="docs/assets/duo/showcase-curve-verify.webp" alt="v2.3.0 本地自托管曲线缺口拖拽验证：浅色待拖与暗黑拼合通过" width="88%" />
 </div>
 
 在小程序 **⚙️ 设置 → 防骚扰验证** 可一键切换 5 种模式（亦可一键关闭验证直转），容错次数、冷却时长、免验证天数、**高危广告免 Key 自动升级强验证**、**新访客观察期（验证通过后前几条带链接/@用户名/联系方式或转发的消息先扣下静默待审，支持链接白名单域名，放行按序补发不丢消息）**与 **6 组广告特有短语屏蔽词预设（默认不选，点选或整组添加）**全可视化配置：
@@ -148,6 +72,67 @@
 | **🛡️ CF Turnstile 严格模式** | 遇到定向扫号攻击时一键开启，内嵌 WebApp 完成 Cloudflare `siteverify` 核验 | 未配密钥时自动回退至本地曲线缺口拖拽验证防卡死 |
 
 - **数据与权限安全**：Mini App 接口全量校验 Telegram 官方 `initData` HMAC-SHA256 签名；站长概览采用单键缓存与内存 `<0.1ms` 极速鉴权，日常打开仅需 2 次 KV 读取、0 次 `KV.list`；`BOT_TOKEN` 绝不暴露前端。
+
+---
+
+## <img src="docs/assets/stickers/sparkle.webp" width="24" height="24" align="absmiddle" /> 个人面板、随身歌单与全端双栏
+
+### 3 · 0.2 秒启动个人面板 & 像素无级昼夜滑块
+
+<div align="center">
+  <img src="docs/assets/demo-panel.webp" alt="玫瑰瓷个人面板、站内黑胶留声机、像素无级昼夜调光与多协议探针" width="94%" />
+</div>
+
+- **5 套低饱和瓷感主题 + 无级昼夜滑块**：顶栏像素小兔子滑块支持在白天 / 黄昏 / 深夜之间任意停靠并实时平滑调光，内置玫瑰瓷 / 海盐晴蓝 / 青瓷竹韵 / 暮紫云纱 / 极简墨白 5 套配色与液态磨砂玻璃底栏；支持 `/set` 秒换动态贴纸主徽章、12 张内置场景动图（非会员可用）与 4 款可选像素小宠物（默认关闭）。
+- **多协议探针 & 双层小站**：内置 **Komari（含各线路延迟与丢包）/ 哪吒（v1·v0）/ NodeGet / 通用 JSON** 探针（可选掉线与高负载告警，默认关闭）以及 **公开 / 🔒 仅我可见** 双层书签；支持二维码分享海报、`src_` 访客来源追踪与本月访客统计。
+
+### 4 · 零指令随身歌单：转发音频 → 自动成单 & 原音质直发
+
+<div align="center">
+  <img src="docs/assets/demo-music.webp" alt="转发音频自动成歌单、站内试听与原音质直发演示" width="94%" />
+</div>
+
+- **随手转发即成歌单**：把任意 Telegram 原生音频（频道 / 群聊 / 音乐 Bot，支持多选）转发给自己的机器人私聊即可自动生成名片 **「🎵 最近在听」**（没收歌自动隐藏）；名片左下角自带可独立开关的**站内迷你黑胶留声机**（≤20MB 站内跨页不断播，超 20MB 无损自动分流为 **「🎧 私聊听」** 通过 `sendAudio` 零流量直发原音质）。
+
+### 5 · 手机 / 折叠屏 / 平板 / 桌面全端原生双栏
+
+自动适配大屏与折叠屏（含 iPhone Duo、iPad 与桌面宽屏）：告别 520px 居中窄栏大留白，名片、访客 Split View 直聊、小站、探针与设置侧边栏自动双栏展开。
+
+<div align="center">
+  <img src="docs/assets/duo/duo-before-after.webp" alt="折叠屏与大屏原生双栏适配前后对比：告别居中大留白、站内黑胶与液态玻璃底栏" width="96%" />
+</div>
+
+<details>
+<summary><b>📱 展开查看更多实机截屏画廊（大屏防广告 / 探针 / 主题设置 / 二维码海报 / 四大菜单）</b></summary>
+
+<br />
+<div align="center">
+  <p><b>🛡️ 防广告全家桶：表情包题库 · 五层护盾 · 6 组屏蔽词预设 & Split View 直聊</b></p>
+  <img src="docs/assets/duo/duo-shield-all.webp" alt="防广告全家桶：表情包题库、五层护盾、6 组屏蔽词预设与 Split View 直聊" width="96%" />
+  <br /><br />
+  <p><b>📡 双列多线路探针 & 顶栏可拖动昼夜滑块</b></p>
+  <img src="docs/assets/duo/duo-probe-daynight.webp" alt="双列多线路探针与深夜星空小站可拖动昼夜滑块" width="96%" />
+  <br /><br />
+  <p><b>🎨 5 套瓷感主题 · 留声机与小宠物开关 · 12 张场景动图 & D1 一键同步</b></p>
+  <img src="docs/assets/duo/duo-visuals-details.webp" alt="5 套瓷感主题、留声机与小宠物开关、12 张场景动图与 D1 一键同步" width="96%" />
+  <br /><br />
+  <p><b>🪪 浅/深色二维码名片分享海报 · <code>/set</code> 自定义贴纸徽章 · 站内版本更新</b></p>
+  <img src="docs/assets/showcase-share.png" alt="浅色与深色玫瑰瓷名片二维码分享海报" width="96%" />
+  <br /><br />
+  <img src="docs/assets/showcase-badges.png" alt="名片自定义贴纸徽章与场景动图弹窗" width="96%" />
+  <br /><br />
+  <img src="docs/assets/showcase-updater.png" alt="Fork 部署新版站内检查、意见反馈与一键同步更新" width="96%" />
+  <br /><br />
+  <p><b>📱 竖屏四大菜单实机（名片 · 小站 · 探针 · 暗黑主题与图片归档）</b></p>
+  <img src="docs/assets/preview-row1.png" alt="1 名片与来信礼仪 · 2 公开与私密双层小站" width="96%" />
+  <br /><br />
+  <img src="docs/assets/preview-row2.png" alt="3 多合一节点探针 · 4 访客与五层防广告管理" width="96%" />
+  <br /><br />
+  <img src="docs/assets/preview-row3.png" alt="暗黑玫瑰瓷主题 · 往来图片相簿与链接分类归档" width="96%" />
+</div>
+</details>
+
+> **🚀 看完心动了？免费部署到你自己的 Cloudflare 只需 4 步** → **[先看「1 分钟备齐 4 样」直接上手](#deploy)** ｜ **[🐣 零基础保姆教程](docs/SETUP_GUIDE.md)**
 
 ---
 
