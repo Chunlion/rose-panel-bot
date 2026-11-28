@@ -71,78 +71,80 @@ export default function SitesTab({ sites = [], isAdmin, onOpenSettings, onSitesU
 
   return (
     <>
-      {/* Search bar when admin manages bookmarks or when there are 4+ sites */}
+      {/* Search bar & admin visibility controls (inline row on wide screens) */}
       {(isAdmin || sites.length >= 4) && (
-        <div className="search-box">
-          <Search size={15} color="var(--text-muted)" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={isAdmin ? '搜索公开小站或私密常用书签…' : '搜索站点名称或介绍…'}
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
-            >
-              <X size={15} />
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Admin Visibility Filter Bar */}
-      {isAdmin && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            marginBottom: 10,
-          }}
-        >
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button
-              className={`pill ${visFilter === 'all' ? 'rose' : ''}`}
-              style={{ cursor: 'pointer' }}
-              onClick={() => {
-                setVisFilter('all');
-                setSelectedCat('全部');
-              }}
-            >
-              全部 {counts.total}
-            </button>
-            <button
-              className={`pill ${visFilter === 'public' ? 'green' : ''}`}
-              style={{ cursor: 'pointer' }}
-              onClick={() => {
-                setVisFilter('public');
-                setSelectedCat('全部');
-              }}
-            >
-              <Globe size={11} /> 公开 {counts.public}
-            </button>
-            <button
-              className={`pill ${visFilter === 'private' ? 'amber' : ''}`}
-              style={{ cursor: 'pointer' }}
-              onClick={() => {
-                setVisFilter('private');
-                setSelectedCat('全部');
-              }}
-            >
-              <Lock size={11} /> 仅我可见 {counts.private}
-            </button>
+        <div className="sites-toolbar">
+          <div className="search-box">
+            <Search size={15} color="var(--text-muted)" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={isAdmin ? '搜索公开小站或私密常用书签…' : '搜索站点名称或介绍…'}
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
+              >
+                <X size={15} />
+              </button>
+            )}
           </div>
 
-          <button
-            className="btn btn-soft btn-sm"
-            style={{ flexShrink: 0 }}
-            onClick={() => onOpenSettings('sites')}
-          >
-            <Plus size={14} /> 管理
-          </button>
+          {isAdmin && (
+            <div
+              className="sites-admin-bar"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                marginBottom: 10,
+              }}
+            >
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  className={`pill ${visFilter === 'all' ? 'rose' : ''}`}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    setVisFilter('all');
+                    setSelectedCat('全部');
+                  }}
+                >
+                  全部 {counts.total}
+                </button>
+                <button
+                  className={`pill ${visFilter === 'public' ? 'green' : ''}`}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    setVisFilter('public');
+                    setSelectedCat('全部');
+                  }}
+                >
+                  <Globe size={11} /> 公开 {counts.public}
+                </button>
+                <button
+                  className={`pill ${visFilter === 'private' ? 'amber' : ''}`}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    setVisFilter('private');
+                    setSelectedCat('全部');
+                  }}
+                >
+                  <Lock size={11} /> 仅我可见 {counts.private}
+                </button>
+              </div>
+
+              <button
+                className="btn btn-soft btn-sm"
+                style={{ flexShrink: 0 }}
+                onClick={() => onOpenSettings('sites')}
+              >
+                <Plus size={14} /> 管理
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -184,11 +186,11 @@ export default function SitesTab({ sites = [], isAdmin, onOpenSettings, onSitesU
           )}
         </div>
       ) : (
-        <div className="card">
+        <div className="card sites-grid-card">
           {filtered.map((site) => {
             const isPriv = site.visibility === 'private';
             return (
-              <div className="list-row" key={site.id || site.url}>
+              <div className="list-row site-item-row" key={site.id || site.url}>
                 <div className="row-icon-box">{site.icon || '🌐'}</div>
                 <div
                   className="row-main"

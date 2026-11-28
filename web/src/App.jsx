@@ -124,22 +124,24 @@ function SplashScreen({ splash }) {
             <div className="skeleton-circle" style={{ width: 34, height: 34 }} />
           </div>
         </div>
-        <div className="card skeleton-card" style={{ height: 196, padding: 18 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div className="skeleton-circle" style={{ width: 46, height: 46 }} />
-            <div style={{ flex: 1 }}>
-              <div className="skeleton-line" style={{ width: '52%', height: 16 }} />
-              <div className="skeleton-line" style={{ width: '34%', height: 11, marginTop: 8 }} />
+        <div className="splash-skeleton-grid">
+          <div className="card skeleton-card" style={{ height: 196, padding: 18 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div className="skeleton-circle" style={{ width: 46, height: 46 }} />
+              <div style={{ flex: 1 }}>
+                <div className="skeleton-line" style={{ width: '52%', height: 16 }} />
+                <div className="skeleton-line" style={{ width: '34%', height: 11, marginTop: 8 }} />
+              </div>
             </div>
+            <div className="skeleton-pill" style={{ width: 92, height: 22, marginTop: 16 }} />
+            <div className="skeleton-line" style={{ width: '88%', height: 12, marginTop: 14 }} />
+            <div className="skeleton-line" style={{ width: '64%', height: 12, marginTop: 8 }} />
           </div>
-          <div className="skeleton-pill" style={{ width: 92, height: 22, marginTop: 16 }} />
-          <div className="skeleton-line" style={{ width: '88%', height: 12, marginTop: 14 }} />
-          <div className="skeleton-line" style={{ width: '64%', height: 12, marginTop: 8 }} />
-        </div>
-        <div className="card skeleton-card" style={{ padding: 16 }}>
-          <div className="skeleton-line" style={{ width: '32%', height: 13, marginBottom: 14 }} />
-          <div className="skeleton-line" style={{ width: '78%', height: 14, marginBottom: 12 }} />
-          <div className="skeleton-line" style={{ width: '68%', height: 14 }} />
+          <div className="card skeleton-card" style={{ padding: 16 }}>
+            <div className="skeleton-line" style={{ width: '32%', height: 13, marginBottom: 14 }} />
+            <div className="skeleton-line" style={{ width: '78%', height: 14, marginBottom: 12 }} />
+            <div className="skeleton-line" style={{ width: '68%', height: 14 }} />
+          </div>
         </div>
         <div className="splash-caption" style={{ textAlign: 'center', marginTop: 8 }}>
           {text}
@@ -454,7 +456,7 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${effectiveTab === 'visitors' ? 'tab-visitors-wide' : ''}`}>
       {toast && <div className="toast">{toast}</div>}
 
       {bootstrap?.isPreview && (

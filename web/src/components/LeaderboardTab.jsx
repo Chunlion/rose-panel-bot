@@ -33,7 +33,7 @@ export default function LeaderboardTab({ currencyName = '积分', onToast }) {
   }
 
   return (
-    <div className="card">
+    <div className="card leaderboard-card">
       <div className="card-header">
         <span className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <Trophy size={15} color="var(--accent)" /> 群成员{currencyName}榜

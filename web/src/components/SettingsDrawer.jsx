@@ -804,15 +804,17 @@ export default function SettingsDrawer({
     <div className="sheet-backdrop" onClick={handleRequestClose}>
       <div className="sheet-panel settings-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="settings-sheet-head">
-          <div className="sheet-handle" />
-          <div className="sheet-header">
-            <div className="sheet-title">面板可视化设置</div>
-            <button className="icon-btn" onClick={handleRequestClose}>
-              <X size={16} />
-            </button>
+          <div className="settings-sheet-top">
+            <div className="sheet-handle" />
+            <div className="sheet-header">
+              <div className="sheet-title">面板可视化设置</div>
+              <button className="icon-btn" onClick={handleRequestClose}>
+                <X size={16} />
+              </button>
+            </div>
           </div>
 
-          <div className="chip-row" style={{ marginBottom: 0 }}>
+          <div className="chip-row settings-sheet-nav" style={{ marginBottom: 0 }}>
             {[
               { id: 'profile', label: '名片与徽章' },
               { id: 'sites', label: '个人小站' },

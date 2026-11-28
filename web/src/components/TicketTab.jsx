@@ -671,7 +671,7 @@ export default function TicketTab({
   const renderShareSheet = () =>
     shareOpen && (
       <div className="sheet-backdrop" onClick={() => setShareOpen(false)}>
-        <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-panel share-poster-sheet" onClick={(e) => e.stopPropagation()}>
           <div className="sheet-handle" />
           <div className="sheet-header">
             <div className="sheet-title">分享个人名片</div>
@@ -680,136 +680,140 @@ export default function TicketTab({
             </button>
           </div>
 
-          <div className="share-poster-stage">
-            {posterLoading ? (
-              <div className="share-poster-placeholder">
-                <RefreshCw size={22} className="spin" color="var(--accent)" />
-                <span>正在绘制高清名片海报…</span>
-              </div>
-            ) : posterError ? (
-              <div className="share-poster-placeholder">
-                <span style={{ color: 'var(--red)' }}>⚠️ {posterError}</span>
-                <button type="button" className="btn btn-soft btn-sm" onClick={openShareSheet}>
-                  重试
-                </button>
-              </div>
-            ) : posterData?.dataUrl ? (
-              <img
-                className="share-poster-img"
-                src={posterData.dataUrl}
-                alt={`${profile.displayName || cardTitle} 名片海报`}
-              />
-            ) : null}
-          </div>
+          <div className="share-sheet-layout">
+            <div className="share-poster-stage">
+              {posterLoading ? (
+                <div className="share-poster-placeholder">
+                  <RefreshCw size={22} className="spin" color="var(--accent)" />
+                  <span>正在绘制高清名片海报…</span>
+                </div>
+              ) : posterError ? (
+                <div className="share-poster-placeholder">
+                  <span style={{ color: 'var(--red)' }}>⚠️ {posterError}</span>
+                  <button type="button" className="btn btn-soft btn-sm" onClick={openShareSheet}>
+                    重试
+                  </button>
+                </div>
+              ) : posterData?.dataUrl ? (
+                <img
+                  className="share-poster-img"
+                  src={posterData.dataUrl}
+                  alt={`${profile.displayName || cardTitle} 名片海报`}
+                />
+              ) : null}
+            </div>
 
-          {posterData?.dataUrl && inTelegramWebView && (
-            <div className="share-poster-tip">💡 长按上方海报图片即可保存到手机相册</div>
-          )}
+            <div className="share-sheet-side">
+              {posterData?.dataUrl && inTelegramWebView && (
+                <div className="share-poster-tip">💡 长按海报图片即可保存到手机相册</div>
+              )}
 
-          <div className="share-poster-actions">
-            {posterData?.canNativeShare && (
-              <button type="button" className="btn btn-primary btn-sm" onClick={handleNativeSharePoster}>
-                <Share2 size={14} /> 系统分享
-              </button>
-            )}
-            {posterData?.dataUrl && !inTelegramWebView && (
-              <button
-                type="button"
-                className={`btn btn-sm ${posterData?.canNativeShare ? 'btn-soft' : 'btn-primary'}`}
-                onClick={handleDownloadPoster}
-              >
-                <Download size={14} /> 保存图片
-              </button>
-            )}
-            {copyShareUrl && (
-              <button
-                type="button"
-                className="btn btn-soft btn-sm"
-                onClick={() => handleCopy(copyShareUrl, '名片链接')}
-              >
-                <Link2 size={14} /> 复制名片链接
-              </button>
-            )}
-          </div>
-
-          {isAdmin && (() => {
-            const botUsername = String(bot?.username || '').trim().replace(/^@/, '');
-            const appShortName = String(bot?.appShortName || '').trim().replace(/^\/+|\/+$/g, '');
-            if (!botUsername) return null;
-            const cardShareLink = appShortName
-              ? buildSourceLink(`https://t.me/${botUsername}/${appShortName}`, 'link', 'app')
-              : copyShareUrl;
-            const promoLinks = [
-              {
-                id: 'site',
-                label: '放在个人小站的「联系我」按钮',
-                url: buildSourceLink(`https://t.me/${botUsername}`, 'site', 'bot'),
-              },
-              {
-                id: 'channel',
-                label: '放在频道简介',
-                url: buildSourceLink(`https://t.me/${botUsername}`, 'channel', 'bot'),
-              },
-              ...(cardShareLink && cardShareLink !== copyShareUrl
-                ? [{ id: 'card', label: '分享名片直链', url: cardShareLink }]
-                : []),
-            ];
-            return (
-              <div
-                style={{
-                  marginTop: 14,
-                  paddingTop: 12,
-                  borderTop: '1px solid var(--border)',
-                }}
-              >
-                <button
-                  type="button"
-                  className="update-collapse-head"
-                  aria-expanded={showPromoLinks}
-                  onClick={() => {
-                    haptic('light');
-                    setShowPromoLinks((v) => !v);
-                  }}
-                >
-                  <span className="update-collapse-title">
-                    <Link2 size={14} color="var(--accent)" style={{ flexShrink: 0 }} />
-                    <span>来源追踪推广链接</span>
-                    <span className="update-collapse-badge">仅站长可见</span>
-                  </span>
-                  {showPromoLinks ? (
-                    <ChevronDown size={15} style={{ flexShrink: 0 }} />
-                  ) : (
-                    <ChevronRight size={15} style={{ flexShrink: 0 }} />
-                  )}
-                </button>
-                {showPromoLinks && (
-                  <div className="update-fork-body" style={{ marginTop: 8 }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {promoLinks.map((item) => (
-                        <div key={item.id} className="promo-link-row">
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div className="promo-link-label">{item.label}</div>
-                            <div className="promo-link-url">{item.url}</div>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn-soft btn-sm"
-                            style={{ flexShrink: 0 }}
-                            onClick={() => handleCopy(item.url, item.label)}
-                          >
-                            <Copy size={12} /> 复制
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.55 }}>
-                      把 <code>src_</code> 后换成任意英文渠道名（如 <code>src_nodeseek</code>），访客页来源统计就会单独归类。
-                    </div>
-                  </div>
+              <div className="share-poster-actions">
+                {posterData?.canNativeShare && (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={handleNativeSharePoster}>
+                    <Share2 size={14} /> 系统分享
+                  </button>
+                )}
+                {posterData?.dataUrl && !inTelegramWebView && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${posterData?.canNativeShare ? 'btn-soft' : 'btn-primary'}`}
+                    onClick={handleDownloadPoster}
+                  >
+                    <Download size={14} /> 保存图片
+                  </button>
+                )}
+                {copyShareUrl && (
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    onClick={() => handleCopy(copyShareUrl, '名片链接')}
+                  >
+                    <Link2 size={14} /> 复制名片链接
+                  </button>
                 )}
               </div>
-            );
-          })()}
+
+              {isAdmin && (() => {
+                const botUsername = String(bot?.username || '').trim().replace(/^@/, '');
+                const appShortName = String(bot?.appShortName || '').trim().replace(/^\/+|\/+$/g, '');
+                if (!botUsername) return null;
+                const cardShareLink = appShortName
+                  ? buildSourceLink(`https://t.me/${botUsername}/${appShortName}`, 'link', 'app')
+                  : copyShareUrl;
+                const promoLinks = [
+                  {
+                    id: 'site',
+                    label: '放在个人小站的「联系我」按钮',
+                    url: buildSourceLink(`https://t.me/${botUsername}`, 'site', 'bot'),
+                  },
+                  {
+                    id: 'channel',
+                    label: '放在频道简介',
+                    url: buildSourceLink(`https://t.me/${botUsername}`, 'channel', 'bot'),
+                  },
+                  ...(cardShareLink && cardShareLink !== copyShareUrl
+                    ? [{ id: 'card', label: '分享名片直链', url: cardShareLink }]
+                    : []),
+                ];
+                return (
+                  <div
+                    style={{
+                      marginTop: 14,
+                      paddingTop: 12,
+                      borderTop: '1px solid var(--border)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="update-collapse-head"
+                      aria-expanded={showPromoLinks}
+                      onClick={() => {
+                        haptic('light');
+                        setShowPromoLinks((v) => !v);
+                      }}
+                    >
+                      <span className="update-collapse-title">
+                        <Link2 size={14} color="var(--accent)" style={{ flexShrink: 0 }} />
+                        <span>来源追踪推广链接</span>
+                        <span className="update-collapse-badge">仅站长可见</span>
+                      </span>
+                      {showPromoLinks ? (
+                        <ChevronDown size={15} style={{ flexShrink: 0 }} />
+                      ) : (
+                        <ChevronRight size={15} style={{ flexShrink: 0 }} />
+                      )}
+                    </button>
+                    {showPromoLinks && (
+                      <div className="update-fork-body" style={{ marginTop: 8 }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          {promoLinks.map((item) => (
+                            <div key={item.id} className="promo-link-row">
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div className="promo-link-label">{item.label}</div>
+                                <div className="promo-link-url">{item.url}</div>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-soft btn-sm"
+                                style={{ flexShrink: 0 }}
+                                onClick={() => handleCopy(item.url, item.label)}
+                              >
+                                <Copy size={12} /> 复制
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.55 }}>
+                          把 <code>src_</code> 后换成任意英文渠道名（如 <code>src_nodeseek</code>），访客页来源统计就会单独归类。
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -882,7 +886,9 @@ export default function TicketTab({
 
     return (
       <>
-        <div className="ticket-card">
+        <div className="ticket-layout">
+          <div className="ticket-col-primary">
+            <div className="ticket-card">
           <div className="ticket-left">
             <div>
               <div className="ticket-user-row">
@@ -1012,7 +1018,9 @@ export default function TicketTab({
             ))}
           </div>
         </div>
+          </div>
 
+          <div className="ticket-col-secondary">
         {/* Badges Wall */}
         <div className="card">
           <div className="card-header">
@@ -1103,7 +1111,13 @@ export default function TicketTab({
         </div>
 
         {renderMusicCard()}
-        {renderAdminStatusStrip()}
+          </div>
+          {isAdmin && (
+            <div className="ticket-col-admin">
+              {renderAdminStatusStrip()}
+            </div>
+          )}
+        </div>
         {renderVisitCounter()}
         {renderPoweredBy()}
         {renderShareSheet()}
@@ -1154,9 +1168,14 @@ export default function TicketTab({
   }
 
   // --- Mode A: Clean Personal Card Ticket Stub (Default for @Rose202_bot) ---
+  const hasSecondaryCards = Boolean(
+    (profile.socials?.length || 0) > 0 || musicTracks.length > 0 || etiquetteLines.length > 0
+  );
 
   return (
     <>
+      <div className={`ticket-layout ${hasSecondaryCards ? '' : 'single-col'}`}>
+        <div className="ticket-col-primary">
       <div className="ticket-card">
         <div className="ticket-left">
           <div>
@@ -1261,7 +1280,10 @@ export default function TicketTab({
           🌸 {profile.notice}
         </div>
       )}
+        </div>
 
+      {hasSecondaryCards && (
+        <div className="ticket-col-secondary">
       {/* Social Links Card */}
       {profile.socials?.length > 0 && (
         <div className="card">
@@ -1317,9 +1339,16 @@ export default function TicketTab({
           </div>
         </div>
       )}
+        </div>
+      )}
 
       {/* Admin-only single-line protection / pending-review status strip */}
-      {renderAdminStatusStrip()}
+      {isAdmin && (
+        <div className="ticket-col-admin">
+          {renderAdminStatusStrip()}
+        </div>
+      )}
+      </div>
 
       {renderVisitCounter()}
       {renderPoweredBy()}

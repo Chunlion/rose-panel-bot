@@ -261,7 +261,8 @@ export default function ProbeTab({ probeConfig, isAdmin, onOpenSettings, onToast
           <div style={{ marginTop: 8 }}>暂无可展示的节点数据</div>
         </div>
       ) : (
-        filteredNodes.map((node) => {
+        <div className="probe-node-grid">
+        {filteredNodes.map((node) => {
           const isOpen = expandedId === node.uuid;
           const latencyLines = Array.isArray(node.latency) ? node.latency : [];
           const bestLatency = pickBestLatencyLine(latencyLines);
@@ -440,7 +441,8 @@ export default function ProbeTab({ probeConfig, isAdmin, onOpenSettings, onToast
               )}
             </div>
           );
-        })
+        })}
+        </div>
       )}
     </>
   );

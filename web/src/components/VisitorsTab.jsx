@@ -89,6 +89,29 @@ const PROBATION_REASON_LABELS = {
   contact: '含联系方式',
 };
 
+const WIDE_VIEWPORT_QUERY = '(min-width: 700px)';
+
+function useIsWideViewport() {
+  const [isWide, setIsWide] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(WIDE_VIEWPORT_QUERY).matches
+      : false
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia(WIDE_VIEWPORT_QUERY);
+    const onChange = (e) => setIsWide(e.matches);
+    setIsWide(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener?.(onChange);
+    return () => mq.removeListener?.(onChange);
+  }, []);
+  return isWide;
+}
+
 export default function VisitorsTab({
   d1Bound = false,
   initialVisitorId = '',
@@ -102,6 +125,7 @@ export default function VisitorsTab({
   onStatsSync,
   onToast,
 }) {
+  const isWide = useIsWideViewport();
   const [visitors, setVisitors] = useState([]);
   const [stats, setStats] = useState({
     total: 0,
@@ -156,6 +180,7 @@ export default function VisitorsTab({
   const [loadingNewer, setLoadingNewer] = useState(false);
   const [highlightMsgId, setHighlightMsgId] = useState('');
   const [highlightQuery, setHighlightQuery] = useState('');
+  const [selectedHitKey, setSelectedHitKey] = useState('');
   const [senderFilter, setSenderFilter] = useState('all'); // all | visitor | admin
   const [lightboxPhoto, setLightboxPhoto] = useState(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -586,6 +611,7 @@ export default function VisitorsTab({
     setReplyPhoto(null);
     setHighlightMsgId('');
     setHighlightQuery(submittedMsgQuery || msgQuery.trim());
+    setSelectedHitKey(`${targetUid}:${item.id}`);
     setHistoryData(EMPTY_HISTORY);
     setHistoryLoading(true);
     haptic('light');
@@ -646,6 +672,7 @@ export default function VisitorsTab({
     setReplyPhoto(null);
     setHighlightMsgId('');
     setHighlightQuery('');
+    setSelectedHitKey('');
     setHistoryData(EMPTY_HISTORY);
     haptic('light');
   };
@@ -668,6 +695,7 @@ export default function VisitorsTab({
     setReplyPhoto(null);
     setHighlightMsgId('');
     setHighlightQuery('');
+    setSelectedHitKey('');
   };
 
   // Controlled scroll positioning:
@@ -1076,7 +1104,7 @@ export default function VisitorsTab({
     (l) => senderFilter === 'all' || l.sender === senderFilter
   );
 
-  return (
+  const masterHeader = (
     <>
       <div className="card visitor-summary-card">
         <div className="visitor-summary-row">
@@ -1296,125 +1324,6 @@ export default function VisitorsTab({
               ⚠️ {msgSearchError}
             </div>
           )}
-
-          {!msgHasSearched && !msgSearching ? (
-            <div className="card empty-state">
-              <div style={{ fontSize: 26, marginBottom: 6 }}>🔍</div>
-              <div style={{ fontWeight: 600, color: 'var(--text)' }}>检索 D1 聊天记录</div>
-              <div style={{ marginTop: 6, lineHeight: 1.55 }}>
-                输入关键词后按回车或点「搜索」即可查询（默认先搜近 30 天，可切换全部时间），点击结果直接定位到对应气泡。
-              </div>
-              {onOpenSettings && (
-                <div style={{ marginTop: 10, fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  老访客需打开过聊天或在{' '}
-                  <button
-                    type="button"
-                    className="search-inline-link"
-                    onClick={() => onOpenSettings('update')}
-                  >
-                    <Database size={11} /> 数据存储
-                  </button>{' '}
-                  点过「一键迁移」才会被检索到
-                </div>
-              )}
-            </div>
-          ) : msgSearching ? (
-            <div className="card empty-state">
-              <RefreshCw size={20} className="spin" color="var(--accent)" />
-              <div style={{ marginTop: 8 }}>正在搜索聊天记录…</div>
-            </div>
-          ) : msgHasSearched && msgResults.length === 0 ? (
-            <div className="card empty-state">
-              <div style={{ fontSize: 26, marginBottom: 6 }}>🪹</div>
-              <div>未找到包含「{submittedMsgQuery || msgQuery.trim()}」的聊天记录</div>
-              <div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.5 }}>
-                可尝试切换到「全部时间」或清除访客筛选；若部分老访客尚未迁移到 D1，可前往{' '}
-                {onOpenSettings ? (
-                  <button
-                    type="button"
-                    className="search-inline-link"
-                    onClick={() => onOpenSettings('update')}
-                  >
-                    数据存储一键迁移
-                  </button>
-                ) : (
-                  '设置 → 版本更新 → 数据存储'
-                )}
-                。
-              </div>
-            </div>
-          ) : (
-            <div className="card">
-              <div className="search-result-head">
-                <span>
-                  找到 {msgResults.length}
-                  {msgHasMore ? '+' : ''} 条匹配消息
-                </span>
-                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>点击跳转定位</span>
-              </div>
-              {msgResults.map((item) => {
-                const vInfo = item.visitor || { userId: item.uid, displayName: `用户 ${item.uid}` };
-                const snippetText = item.text || item.mediaTag || (item.hasPhoto ? '[图片]' : item.hasSticker ? '[贴纸]' : '[消息]');
-                return (
-                  <div
-                    key={`${item.uid}:${item.id}`}
-                    className="list-row search-hit-row"
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => openMessageInChat(item)}
-                  >
-                    <Avatar userId={vInfo.userId} name={vInfo.displayName} size="sm" />
-                    <div className="row-main">
-                      <div className="row-title" style={{ fontSize: 13 }}>
-                        <span
-                          style={{
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          {vInfo.displayName}
-                        </span>
-                        <span
-                          className={`pill ${item.sender === 'admin' ? 'rose' : ''}`}
-                          style={{ padding: '1px 7px', fontSize: 10 }}
-                        >
-                          {item.sender === 'admin' ? '我' : '对方'}
-                        </span>
-                        {item.hasPhoto && (
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>🖼️</span>
-                        )}
-                      </div>
-                      <div className="search-hit-snippet">
-                        {renderHighlightedText(snippetText, submittedMsgQuery || msgQuery.trim())}
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right', flexShrink: 0, fontSize: 11, color: 'var(--text-muted)' }}>
-                      {formatTimeAgo(item.at)}
-                    </div>
-                  </div>
-                );
-              })}
-
-              {msgHasMore && msgNextCursor && (
-                <div style={{ paddingTop: 10 }}>
-                  <button
-                    type="button"
-                    className="btn btn-subtle btn-sm btn-block"
-                    disabled={msgLoadingMore}
-                    onClick={() => runMessageSearch({ append: true, cursor: msgNextCursor })}
-                  >
-                    {msgLoadingMore ? (
-                      <>
-                        <RefreshCw size={13} className="spin" /> 加载更多结果…
-                      </>
-                    ) : (
-                      '加载更多搜索结果'
-                    )}
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
         </>
       ) : (
         <>
@@ -1486,141 +1395,216 @@ export default function VisitorsTab({
               </button>
             </div>
           )}
-
-          {loading ? (
-            <div className="card empty-state">
-              <RefreshCw size={20} className="spin" color="var(--accent)" />
-              <div style={{ marginTop: 8 }}>加载访客记录中…</div>
-            </div>
-          ) : visitors.length === 0 ? (
-            <div className="card empty-state">
-              <div style={{ fontSize: 28, marginBottom: 8 }}>💬</div>
-              <div>暂无符合条件的私聊访客</div>
-              <div style={{ marginTop: 6 }}>当有人私聊你的机器人时，资料与聊天媒体会自动记录在这里。</div>
-            </div>
-          ) : (
-            <div className="card">
-              {visitors.map((v) => {
-                const meta = STATUS_META[v.status] || STATUS_META.pending;
-                return (
-                  <div
-                    className="list-row"
-                    key={v.userId}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => openDetail(v)}
-                  >
-                    <Avatar userId={v.userId} name={v.displayName} size="sm" />
-                    <div className="row-main">
-                      <div className="row-title">
-                        <span
-                          style={{
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          {v.displayName}
-                        </span>
-                        <span className={`pill ${meta.tone}`} style={{ padding: '2px 8px', fontSize: 11 }}>
-                          {meta.label}
-                        </span>
-                        {v.awaitingReply && (
-                          <span className="pill rose" style={{ padding: '2px 7px', fontSize: 10 }}>
-                            待回复
-                          </span>
-                        )}
-                        {v.pendingReview?.length > 0 && (
-                          <span className="pill red" style={{ padding: '2px 7px', fontSize: 10 }}>
-                            待审核 {v.pendingReview.length}
-                          </span>
-                        )}
-                      </div>
-                      <div className="row-desc">
-                        {v.note
-                          ? `📝 ${v.note}`
-                          : v.last_preview ||
-                            v.pendingReview?.[v.pendingReview.length - 1]?.preview ||
-                            (v.username ? `@${v.username}` : `UID ${v.userId}`)}
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        {formatTimeAgo(v.last_seen_at)}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 600, marginTop: 3 }}>
-                        共 {v.msg_count} 条
-                        {(v.photo_count > 0 || v.link_count > 0) && (
-                          <span style={{ color: 'var(--text-muted)', fontWeight: 500, marginLeft: 4 }}>
-                            {v.photo_count > 0 ? `🖼${v.photo_count}` : ''}
-                            {v.link_count > 0 ? ` 🔗${v.link_count}` : ''}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </>
       )}
+    </>
+  );
 
-      {/* Visitor Profile, Photos Gallery, Links List & Moderation Bottom Sheet */}
-      {activeVisitor && (
-        <div className="sheet-backdrop" onClick={closeDetail}>
-          <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="sheet-handle" />
-
-            {/* Sheet Header */}
-            <div className="sheet-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {drawerView !== 'profile' && (
-                  <button className="icon-btn" onClick={() => setDrawerView('profile')}>
-                    <ArrowLeft size={16} />
-                  </button>
-                )}
-                <div className="sheet-title">
-                  {drawerView === 'chat'
-                    ? `与 ${activeVisitor.displayName} 对话`
-                    : drawerView === 'photos'
-                      ? `往来图片 (${historyData.photos.length})`
-                      : drawerView === 'links'
-                        ? `往来链接 (${historyData.links.length})`
-                        : '访客资料与聊天记录'}
+  const masterList =
+    d1Bound && searchMode === 'messages' ? (
+      !msgHasSearched && !msgSearching ? (
+        <div className="card empty-state">
+          <div style={{ fontSize: 26, marginBottom: 6 }}>🔍</div>
+          <div style={{ fontWeight: 600, color: 'var(--text)' }}>检索 D1 聊天记录</div>
+          <div style={{ marginTop: 6, lineHeight: 1.55 }}>
+            输入关键词后按回车或点「搜索」即可查询（默认先搜近 30 天，可切换全部时间），点击结果直接定位到对应气泡。
+          </div>
+          {onOpenSettings && (
+            <div style={{ marginTop: 10, fontSize: 11.5, color: 'var(--text-muted)' }}>
+              老访客需打开过聊天或在{' '}
+              <button
+                type="button"
+                className="search-inline-link"
+                onClick={() => onOpenSettings('update')}
+              >
+                <Database size={11} /> 数据存储
+              </button>{' '}
+              点过「一键迁移」才会被检索到
+            </div>
+          )}
+        </div>
+      ) : msgSearching ? (
+        <div className="card empty-state">
+          <RefreshCw size={20} className="spin" color="var(--accent)" />
+          <div style={{ marginTop: 8 }}>正在搜索聊天记录…</div>
+        </div>
+      ) : msgHasSearched && msgResults.length === 0 ? (
+        <div className="card empty-state">
+          <div style={{ fontSize: 26, marginBottom: 6 }}>🪹</div>
+          <div>未找到包含「{submittedMsgQuery || msgQuery.trim()}」的聊天记录</div>
+          <div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.5 }}>
+            可尝试切换到「全部时间」或清除访客筛选；若部分老访客尚未迁移到 D1，可前往{' '}
+            {onOpenSettings ? (
+              <button
+                type="button"
+                className="search-inline-link"
+                onClick={() => onOpenSettings('update')}
+              >
+                数据存储一键迁移
+              </button>
+            ) : (
+              '设置 → 版本更新 → 数据存储'
+            )}
+            。
+          </div>
+        </div>
+      ) : (
+        <div className="card">
+          <div className="search-result-head">
+            <span>
+              找到 {msgResults.length}
+              {msgHasMore ? '+' : ''} 条匹配消息
+            </span>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>点击跳转定位</span>
+          </div>
+          {msgResults.map((item) => {
+            const vInfo = item.visitor || { userId: item.uid, displayName: `用户 ${item.uid}` };
+            const snippetText =
+              item.text || item.mediaTag || (item.hasPhoto ? '[图片]' : item.hasSticker ? '[贴纸]' : '[消息]');
+            const isSelected = Boolean(
+              activeVisitor &&
+                String(activeVisitor.userId) === String(item.uid) &&
+                selectedHitKey === `${item.uid}:${item.id}`
+            );
+            return (
+              <div
+                key={`${item.uid}:${item.id}`}
+                className={`list-row visitors-row search-hit-row ${isSelected ? 'is-selected' : ''}`}
+                style={{ cursor: 'pointer' }}
+                onClick={() => openMessageInChat(item)}
+              >
+                <Avatar userId={vInfo.userId} name={vInfo.displayName} size="sm" />
+                <div className="row-main">
+                  <div className="row-title" style={{ fontSize: 13 }}>
+                    <span
+                      style={{
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {vInfo.displayName}
+                    </span>
+                    <span
+                      className={`pill ${item.sender === 'admin' ? 'rose' : ''}`}
+                      style={{ padding: '1px 7px', fontSize: 10 }}
+                    >
+                      {item.sender === 'admin' ? '我' : '对方'}
+                    </span>
+                    {item.hasPhoto && (
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>🖼️</span>
+                    )}
+                  </div>
+                  <div className="search-hit-snippet">
+                    {renderHighlightedText(snippetText, submittedMsgQuery || msgQuery.trim())}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right', flexShrink: 0, fontSize: 11, color: 'var(--text-muted)' }}>
+                  {formatTimeAgo(item.at)}
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                {drawerView === 'chat' && d1Bound && (
-                  <button
-                    className="icon-btn"
-                    title="搜索与 TA 的聊天记录"
-                    onClick={() => {
-                      const targetUid = String(activeVisitor.userId);
-                      const targetName = activeVisitor.displayName;
-                      closeDetail();
-                      setSearchMode('messages');
-                      setMsgUidFilter(targetUid);
-                      setMsgUidLabel(targetName);
-                      setTimeout(() => msgSearchInputRef.current?.focus(), 60);
+            );
+          })}
+
+          {msgHasMore && msgNextCursor && (
+            <div style={{ paddingTop: 10 }}>
+              <button
+                type="button"
+                className="btn btn-subtle btn-sm btn-block"
+                disabled={msgLoadingMore}
+                onClick={() => runMessageSearch({ append: true, cursor: msgNextCursor })}
+              >
+                {msgLoadingMore ? (
+                  <>
+                    <RefreshCw size={13} className="spin" /> 加载更多结果…
+                  </>
+                ) : (
+                  '加载更多搜索结果'
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+      )
+    ) : loading ? (
+      <div className="card empty-state">
+        <RefreshCw size={20} className="spin" color="var(--accent)" />
+        <div style={{ marginTop: 8 }}>加载访客记录中…</div>
+      </div>
+    ) : visitors.length === 0 ? (
+      <div className="card empty-state">
+        <div style={{ fontSize: 28, marginBottom: 8 }}>💬</div>
+        <div>暂无符合条件的私聊访客</div>
+        <div style={{ marginTop: 6 }}>当有人私聊你的机器人时，资料与聊天媒体会自动记录在这里。</div>
+      </div>
+    ) : (
+      <div className="card">
+        {visitors.map((v) => {
+          const meta = STATUS_META[v.status] || STATUS_META.pending;
+          const isSelected = Boolean(activeVisitor && String(activeVisitor.userId) === String(v.userId));
+          return (
+            <div
+              className={`list-row visitors-row ${isSelected ? 'is-selected' : ''}`}
+              key={v.userId}
+              style={{ cursor: 'pointer' }}
+              onClick={() => openDetail(v)}
+            >
+              <Avatar userId={v.userId} name={v.displayName} size="sm" />
+              <div className="row-main">
+                <div className="row-title">
+                  <span
+                    style={{
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
                     }}
                   >
-                    <Search size={14} />
-                  </button>
-                )}
-                {drawerView === 'chat' && (
-                  <button
-                    className="icon-btn"
-                    title="刷新对话"
-                    onClick={() => loadVisitorHistory(activeVisitor.userId)}
-                  >
-                    <RefreshCw size={14} className={historyLoading ? 'spin' : ''} />
-                  </button>
-                )}
-                <button className="icon-btn" onClick={closeDetail}>
-                  <X size={16} />
-                </button>
+                    {v.displayName}
+                  </span>
+                  <span className={`pill ${meta.tone}`} style={{ padding: '2px 8px', fontSize: 11 }}>
+                    {meta.label}
+                  </span>
+                  {v.awaitingReply && (
+                    <span className="pill rose" style={{ padding: '2px 7px', fontSize: 10 }}>
+                      待回复
+                    </span>
+                  )}
+                  {v.pendingReview?.length > 0 && (
+                    <span className="pill red" style={{ padding: '2px 7px', fontSize: 10 }}>
+                      待审核 {v.pendingReview.length}
+                    </span>
+                  )}
+                </div>
+                <div className="row-desc">
+                  {v.note
+                    ? `📝 ${v.note}`
+                    : v.last_preview ||
+                      v.pendingReview?.[v.pendingReview.length - 1]?.preview ||
+                      (v.username ? `@${v.username}` : `UID ${v.userId}`)}
+                </div>
+              </div>
+              <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  {formatTimeAgo(v.last_seen_at)}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 600, marginTop: 3 }}>
+                  共 {v.msg_count} 条
+                  {(v.photo_count > 0 || v.link_count > 0) && (
+                    <span style={{ color: 'var(--text-muted)', fontWeight: 500, marginLeft: 4 }}>
+                      {v.photo_count > 0 ? `🖼${v.photo_count}` : ''}
+                      {v.link_count > 0 ? ` 🔗${v.link_count}` : ''}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
+          );
+        })}
+      </div>
+    );
+
+  const detailBody = activeVisitor ? (
+    <>
 
             {/* SUB-VIEW 3: DIRECT IN-PANEL CHAT & MESSAGE LOG */}
             {drawerView === 'chat' && (
@@ -2299,8 +2283,223 @@ export default function VisitorsTab({
                 </div>
               </>
             )}
+    </>
+  ) : null;
+
+  const activeMeta = activeVisitor ? STATUS_META[activeVisitor.status] || STATUS_META.pending : null;
+
+  return (
+    <>
+      {isWide ? (
+        <div className="visitors-split">
+          <div className="visitors-master">
+            {masterHeader}
+            <div className="visitors-master-scroll">{masterList}</div>
           </div>
+
+          <section className="visitors-detail" aria-label="访客详情与对话">
+            {activeVisitor ? (
+              <>
+                <div className="visitors-detail-head">
+                  <div className="visitors-detail-top">
+                    <div className="visitors-detail-identity">
+                      <Avatar userId={activeVisitor.userId} name={activeVisitor.displayName} size="sm" />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                          <span className="visitors-detail-name">{activeVisitor.displayName}</span>
+                          <span
+                            className={`pill ${activeMeta.tone}`}
+                            style={{ padding: '1px 7px', fontSize: 10.5, flexShrink: 0 }}
+                          >
+                            {activeMeta.label}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                          {activeVisitor.username ? `@${activeVisitor.username}` : `UID ${activeVisitor.userId}`}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                      {drawerView === 'chat' && d1Bound && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="搜索与 TA 的聊天记录"
+                          onClick={() => {
+                            const targetUid = String(activeVisitor.userId);
+                            const targetName = activeVisitor.displayName;
+                            setSearchMode('messages');
+                            setMsgUidFilter(targetUid);
+                            setMsgUidLabel(targetName);
+                            setTimeout(() => msgSearchInputRef.current?.focus(), 60);
+                          }}
+                        >
+                          <Search size={14} />
+                        </button>
+                      )}
+                      {drawerView === 'chat' && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="刷新对话"
+                          onClick={() => loadVisitorHistory(activeVisitor.userId)}
+                        >
+                          <RefreshCw size={14} className={historyLoading ? 'spin' : ''} />
+                        </button>
+                      )}
+                      <button type="button" className="icon-btn" title="关闭当前访客" onClick={closeDetail}>
+                        <X size={15} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="visitors-detail-tabs" role="tablist" aria-label="访客详情视图">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={drawerView === 'profile'}
+                      className={`visitors-detail-tab ${drawerView === 'profile' ? 'active' : ''}`}
+                      onClick={() => {
+                        if (drawerView === 'profile') return;
+                        haptic('light');
+                        setDrawerView('profile');
+                      }}
+                    >
+                      资料
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={drawerView === 'chat'}
+                      className={`visitors-detail-tab ${drawerView === 'chat' ? 'active' : ''}`}
+                      onClick={() => {
+                        if (drawerView === 'chat') return;
+                        openHistorySubView('chat');
+                      }}
+                    >
+                      <MessageSquare size={12} /> 聊过 {activeVisitor.msg_count || 0}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={drawerView === 'photos'}
+                      className={`visitors-detail-tab ${drawerView === 'photos' ? 'active' : ''}`}
+                      onClick={() => {
+                        if (drawerView === 'photos') return;
+                        openHistorySubView('photos');
+                      }}
+                    >
+                      <ImageIcon size={12} /> 图片 {activeVisitor.photo_count || 0}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={drawerView === 'links'}
+                      className={`visitors-detail-tab ${drawerView === 'links' ? 'active' : ''}`}
+                      onClick={() => {
+                        if (drawerView === 'links') return;
+                        openHistorySubView('links');
+                      }}
+                    >
+                      <Link2 size={12} /> 链接 {activeVisitor.link_count || 0}
+                    </button>
+                  </div>
+                </div>
+
+                <div className={`visitors-detail-body ${drawerView === 'chat' ? 'is-chat' : ''}`}>
+                  {detailBody}
+                </div>
+              </>
+            ) : (
+              <div className="visitors-detail-empty">
+                <div style={{ fontSize: 32 }}>💬</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)' }}>
+                  选择一位访客查看资料或直接回复
+                </div>
+                <div style={{ fontSize: 12.5, lineHeight: 1.6, maxWidth: 280 }}>
+                  点击左侧列表中的访客即可在右侧展开资料卡、图片链接归档与实时聊天窗口。
+                </div>
+                {visitors.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    style={{ marginTop: 4 }}
+                    onClick={() => openDetail(visitors[0])}
+                  >
+                    打开最近访客（{visitors[0].displayName}）
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
         </div>
+      ) : (
+        <>
+          {masterHeader}
+          {masterList}
+
+          {/* Mobile / Narrow-Screen Bottom Sheet */}
+          {activeVisitor && (
+            <div className="sheet-backdrop" onClick={closeDetail}>
+              <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
+                <div className="sheet-handle" />
+
+                <div className="sheet-header">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {drawerView !== 'profile' && (
+                      <button className="icon-btn" onClick={() => setDrawerView('profile')}>
+                        <ArrowLeft size={16} />
+                      </button>
+                    )}
+                    <div className="sheet-title">
+                      {drawerView === 'chat'
+                        ? `与 ${activeVisitor.displayName} 对话`
+                        : drawerView === 'photos'
+                          ? `往来图片 (${historyData.photos.length})`
+                          : drawerView === 'links'
+                            ? `往来链接 (${historyData.links.length})`
+                            : '访客资料与聊天记录'}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {drawerView === 'chat' && d1Bound && (
+                      <button
+                        className="icon-btn"
+                        title="搜索与 TA 的聊天记录"
+                        onClick={() => {
+                          const targetUid = String(activeVisitor.userId);
+                          const targetName = activeVisitor.displayName;
+                          closeDetail();
+                          setSearchMode('messages');
+                          setMsgUidFilter(targetUid);
+                          setMsgUidLabel(targetName);
+                          setTimeout(() => msgSearchInputRef.current?.focus(), 60);
+                        }}
+                      >
+                        <Search size={14} />
+                      </button>
+                    )}
+                    {drawerView === 'chat' && (
+                      <button
+                        className="icon-btn"
+                        title="刷新对话"
+                        onClick={() => loadVisitorHistory(activeVisitor.userId)}
+                      >
+                        <RefreshCw size={14} className={historyLoading ? 'spin' : ''} />
+                      </button>
+                    )}
+                    <button className="icon-btn" onClick={closeDetail}>
+                      <X size={16} />
+                    </button>
+                  </div>
+                </div>
+
+                {detailBody}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* Fullscreen Photo Lightbox */}
