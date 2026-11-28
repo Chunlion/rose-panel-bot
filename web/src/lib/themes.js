@@ -12,7 +12,9 @@ export const THEME_PRESETS = [
   {
     id: 'rose',
     name: '玫瑰瓷',
+    nameEn: 'Rose Porcelain',
     desc: '经典淡粉瓷白 · 柔和玫瑰丝光',
+    descEn: 'Classic blush porcelain · soft rose sheen',
     swatch: '#a32952',
     swatchSoft: '#fae9ee',
     lightBg: '#faf4f5',
@@ -22,7 +24,9 @@ export const THEME_PRESETS = [
   {
     id: 'ocean',
     name: '海盐晴蓝',
+    nameEn: 'Sea Salt Blue',
     desc: '清透冰川海盐 · 细密手账方格纹',
+    descEn: 'Crisp glacier blue · subtle stationery grid',
     swatch: '#2c6ca8',
     swatchSoft: '#e6f1fb',
     lightBg: '#f3f7fb',
@@ -32,7 +36,9 @@ export const THEME_PRESETS = [
   {
     id: 'matcha',
     name: '青瓷竹韵',
+    nameEn: 'Celadon Bamboo',
     desc: '清浅薄荷青瓷 · 细腻竹露菱纹',
+    descEn: 'Soft mint celadon · delicate diamond weave',
     swatch: '#348267',
     swatchSoft: '#e5f4ec',
     lightBg: '#f4f8f5',
@@ -42,7 +48,9 @@ export const THEME_PRESETS = [
   {
     id: 'lavender',
     name: '暮紫云纱',
+    nameEn: 'Twilight Lavender',
     desc: '柔雾丁香云纱 · 细腻星点斜纹',
+    descEn: 'Misty lilac silk · fine starry twill',
     swatch: '#7255a8',
     swatchSoft: '#f0ebf9',
     lightBg: '#f6f3fa',
@@ -52,7 +60,9 @@ export const THEME_PRESETS = [
   {
     id: 'mono',
     name: '极简墨白',
+    nameEn: 'Minimal Ink',
     desc: '画廊点阵纸纹 · 纯净低饱和墨白',
+    descEn: 'Gallery dot paper · clean low-chroma monochrome',
     swatch: '#27272c',
     swatchSoft: '#e4e4ec',
     lightBg: '#f5f5f7',
@@ -67,12 +77,16 @@ export const DOCK_STYLES = [
   {
     id: 'solid',
     name: '瓷感实体',
+    nameEn: 'Solid Porcelain',
     desc: '沉稳清晰，滚过图文不透底',
+    descEn: 'Crisp opaque dock that stays legible over content',
   },
   {
     id: 'glass',
     name: '轻磨砂玻璃',
+    nameEn: 'Frosted Glass',
     desc: '高透液态玻璃 + 边缘高光，滑动时背景柔和透出',
+    descEn: 'Translucent liquid glass with soft edge highlights',
   },
 ];
 
@@ -263,19 +277,20 @@ export function isDaylightDark(pos) {
   return clamp01(pos) < DAYLIGHT_POLARITY_PIVOT;
 }
 
-export function describeDaylightStage(pos) {
+export function describeDaylightStage(pos, lang = 'zh') {
   const p = clamp01(pos);
   const totalMinutes = Math.round(lerp(0, 12 * 60, p) / 5) * 5;
   const hh = String(Math.floor(totalMinutes / 60) % 24).padStart(2, '0');
   const mm = String(totalMinutes % 60).padStart(2, '0');
   const clock = `${hh}:${mm}`;
+  const isEn = lang === 'en';
 
-  if (p <= 0.14) return { id: 'night', icon: '🌙', label: '午夜 · 深色', short: '午夜', clock };
-  if (p <= 0.36) return { id: 'starlit', icon: '✨', label: '星夜 · 微暗', short: '星夜', clock };
-  if (p < DAYLIGHT_POLARITY_PIVOT) return { id: 'dusk', icon: '🌅', label: '黄昏 · 暮色', short: '黄昏', clock };
-  if (p <= 0.72) return { id: 'dawn', icon: '🌷', label: '破晓 · 玫瑰雾', short: '破晓', clock };
-  if (p <= 0.88) return { id: 'mist', icon: '🌤', label: '晨雾 · 柔光', short: '晨雾', clock };
-  return { id: 'day', icon: '☀️', label: '白天 · 晴朗', short: '白天', clock };
+  if (p <= 0.14) return { id: 'night', icon: '🌙', label: isEn ? 'Midnight · Dark' : '午夜 · 深色', short: isEn ? 'Night' : '午夜', clock };
+  if (p <= 0.36) return { id: 'starlit', icon: '✨', label: isEn ? 'Starlit · Dim' : '星夜 · 微暗', short: isEn ? 'Starlit' : '星夜', clock };
+  if (p < DAYLIGHT_POLARITY_PIVOT) return { id: 'dusk', icon: '🌅', label: isEn ? 'Dusk · Sunset' : '黄昏 · 暮色', short: isEn ? 'Dusk' : '黄昏', clock };
+  if (p <= 0.72) return { id: 'dawn', icon: '🌷', label: isEn ? 'Dawn · Rose Mist' : '破晓 · 玫瑰雾', short: isEn ? 'Dawn' : '破晓', clock };
+  if (p <= 0.88) return { id: 'mist', icon: '🌤', label: isEn ? 'Morning · Soft' : '晨雾 · 柔光', short: isEn ? 'Mist' : '晨雾', clock };
+  return { id: 'day', icon: '☀️', label: isEn ? 'Day · Bright' : '白天 · 晴朗', short: isEn ? 'Day' : '白天', clock };
 }
 
 function sampleSurface(surfaces, p) {

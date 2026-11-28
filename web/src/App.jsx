@@ -24,6 +24,18 @@ import VisitorsTab from './components/VisitorsTab.jsx';
 import WhatsNewModal, { SEEN_VERSION_STORAGE_KEY } from './components/WhatsNewModal.jsx';
 import { apiRequest, getDevRole, setDevRole } from './lib/api.js';
 import {
+  I18nProvider,
+  readBrowserLanguages,
+  readLocalLanguageOverride,
+  writeLocalLanguageOverride,
+} from './lib/i18n.jsx';
+import {
+  localizeBadge,
+  localizeDefaultField,
+  normalizeLanguage,
+  resolveEffectiveLanguage,
+} from './lib/language.js';
+import {
   isPetCompanionEnabled,
   isTurntableWidgetEnabled,
   normalizePetGreeting,
@@ -36,6 +48,7 @@ import {
   getLaunchTarget,
   getTelegramColorScheme,
   getTelegramInitData,
+  getTelegramLanguageCode,
   getTelegramUserId,
   haptic,
   initTelegramWebApp,
@@ -126,9 +139,10 @@ function saveCachedBootstrap(data) {
   }
 }
 
-function SplashScreen({ splash }) {
+function SplashScreen({ splash, lang = 'zh' }) {
   const style = splash?.style || 'emblem';
-  const text = splash?.text || '正在打开个人面板…';
+  const rawText = splash?.text || '正在打开个人面板…';
+  const text = localizeDefaultField('splashText', rawText, lang);
   const displayName = splash?.displayName || 'RosePanel';
 
   if (style === 'skeleton') {
@@ -223,6 +237,7 @@ export default function App() {
   const [checkinLoading, setCheckinLoading] = useState(false);
   const [toast, setToast] = useState('');
   const [previewRole, setPreviewRole] = useState(() => getDevRole());
+  const [localLangOverride, setLocalLangOverride] = useState(() => readLocalLanguageOverride());
   const [whatsNewState, setWhatsNewState] = useState({
     open: false,
     mode: 'auto',
@@ -236,7 +251,24 @@ export default function App() {
     : {
         themePreset: splashMeta?.themePreset ?? bootstrap?.config?.ui?.themePreset,
         dockStyle: splashMeta?.dockStyle ?? bootstrap?.config?.ui?.dockStyle,
+        language: splashMeta?.language ?? bootstrap?.config?.ui?.language,
       };
+  const activeConfigLanguage = normalizeLanguage(
+    appearancePreview?.language ?? activeUiSource?.language
+  );
+  const effectiveLang = useMemo(
+    () =>
+      resolveEffectiveLanguage({
+        configLanguage: activeConfigLanguage,
+        localOverride: localLangOverride,
+        previewLanguage: appearancePreview?.language || '',
+        tgLanguageCode: getTelegramLanguageCode(),
+        browserLanguages: readBrowserLanguages(),
+      }),
+    [activeConfigLanguage, localLangOverride, appearancePreview?.language]
+  );
+  const isEn = effectiveLang === 'en';
+  const L = useCallback((zh, en) => (effectiveLang === 'en' ? en : zh), [effectiveLang]);
   const activeThemePreset = normalizeThemePreset(
     appearancePreview?.themePreset ?? activeUiSource?.themePreset
   );
@@ -282,6 +314,26 @@ export default function App() {
     return mc && mc.enabled !== false && Array.isArray(mc.tracks) ? mc.tracks : [];
   }, [bootstrap?.config?.music]);
 
+  const setLocalLanguage = useCallback((nextLang) => {
+    const clean = nextLang === 'zh' || nextLang === 'en' ? nextLang : '';
+    writeLocalLanguageOverride(clean);
+    setLocalLangOverride(clean);
+  }, []);
+
+  const resetLocalLanguage = useCallback(() => {
+    writeLocalLanguageOverride('');
+    setLocalLangOverride('');
+  }, []);
+
+  const toggleLanguage = useCallback(() => {
+    haptic('light');
+    const next = effectiveLang === 'en' ? 'zh' : 'en';
+    writeLocalLanguageOverride(next);
+    setLocalLangOverride(next);
+    setAppearancePreview((prev) => (prev && 'language' in prev ? { ...prev, language: undefined } : prev));
+    showToast(next === 'en' ? 'Switched to English' : '已切换为简体中文');
+  }, [effectiveLang, showToast]);
+
   const sendTrackToDm = useCallback(
     async (track) => {
       if (!track?.id || sendingTrackRef.current) return;
@@ -300,7 +352,7 @@ export default function App() {
           } else if (track.sourceUrl) {
             openExternalUrl(track.sourceUrl);
           } else {
-            showToast('请在 Telegram 内打开面板发送音频到私聊');
+            showToast(L('请在 Telegram 内打开面板发送音频到私聊', 'Open this panel in Telegram to send audio to DM'));
           }
         } finally {
           sendingTrackRef.current = '';
@@ -316,7 +368,12 @@ export default function App() {
         });
         if (res?.delivered) {
           haptic('success');
-          showToast(`🎵 已将「${track.title}」发到机器人私聊，支持锁屏后台听`);
+          showToast(
+            L(
+              `🎵 已将「${track.title}」发到机器人私聊，支持锁屏后台听`,
+              `🎵 Sent "${track.title}" to Bot DM for background playback`
+            )
+          );
           return;
         }
         if (res?.needsDeepLink) {
@@ -330,20 +387,25 @@ export default function App() {
             openExternalUrl(res.sourceUrl || track.sourceUrl);
             return;
           }
-          showToast('请先在机器人私聊点「开始」后再试');
+          showToast(L('请先在机器人私聊点「开始」后再试', 'Tap Start in Bot DM first, then try again'));
         }
       } catch (err) {
         if (track.sourceUrl) {
-          showToast(`${err.message || '直发失败'}，可点右侧图标前往频道原帖`);
+          showToast(
+            L(
+              `${err.message || '直发失败'}，可点右侧图标前往频道原帖`,
+              `${err.message || 'Send failed'} — tap the link icon to open the source post`
+            )
+          );
         } else {
-          showToast(err.message || '发送音频失败，请稍后重试');
+          showToast(err.message || L('发送音频失败，请稍后重试', 'Failed to send audio, please try again'));
         }
       } finally {
         sendingTrackRef.current = '';
         setSendingTrackId('');
       }
     },
-    [bootstrap?.config?.bot?.username, bootstrap?.config?.profile?.handle, showToast]
+    [bootstrap?.config?.bot?.username, bootstrap?.config?.profile?.handle, showToast, L]
   );
 
   const turntableEnabled = isTurntableWidgetEnabled(activePetWidget);
@@ -351,6 +413,7 @@ export default function App() {
 
   const player = useMusicPlayer(musicTracks, {
     enabled: turntableEnabled && musicTracks.length > 0,
+    lang: effectiveLang,
     onToast: showToast,
     onFallbackDm: sendTrackToDm,
   });
@@ -459,8 +522,8 @@ export default function App() {
     }
     animatingDaylightRef.current = false;
     setDaylightPref({ auto: true, pos: null });
-    showToast('已恢复跟随 Telegram 深浅模式');
-  }, [showToast]);
+    showToast(L('已恢复跟随 Telegram 深浅模式', 'Synced with Telegram light/dark mode'));
+  }, [showToast, L]);
 
   const loadBootstrap = useCallback(async ({ silent = false } = {}) => {
     try {
@@ -507,7 +570,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      setError(err.message || '加载失败');
+      setError(err.message || '__LOAD_FAILED__');
     } finally {
       setLoading(false);
     }
@@ -527,15 +590,26 @@ export default function App() {
       const res = await apiRequest('/api/checkin', { method: 'POST' });
       setBootstrap((prev) => (prev ? { ...prev, checkin: res.ticket } : prev));
       if (res.alreadyCheckedIn) {
-        showToast('今日已经签过啦 🌸');
+        showToast(L('今日已经签过啦 🌸', 'Already checked in today 🌸'));
       } else {
         haptic('success');
-        const badgeMsg =
-          res.newlyUnlocked?.length > 0
-            ? ` · 解锁徽章「${res.newlyUnlocked.map((b) => b.name).join('、')}」`
-            : '';
+        const currencyLabel = localizeDefaultField(
+          'currencyName',
+          bootstrap?.config?.community?.currencyName || '积分',
+          effectiveLang
+        );
+        const unlockedNames = (res.newlyUnlocked || [])
+          .map((b) => localizeBadge(b, effectiveLang).name)
+          .join(isEn ? ', ' : '、');
+        const badgeMsg = unlockedNames
+          ? isEn
+            ? ` · Unlocked "${unlockedNames}"`
+            : ` · 解锁徽章「${unlockedNames}」`
+          : '';
         showToast(
-          `🎉 签到成功 +${res.gained} ${bootstrap?.config?.community?.currencyName || '积分'}${badgeMsg}`
+          isEn
+            ? `🎉 Checked in +${res.gained} ${currencyLabel}${badgeMsg}`
+            : `🎉 签到成功 +${res.gained} ${currencyLabel}${badgeMsg}`
         );
       }
     } catch (err) {
@@ -553,22 +627,41 @@ export default function App() {
     loadBootstrap();
   };
 
+  const i18nProps = {
+    lang: effectiveLang,
+    configLanguage: activeConfigLanguage,
+    localOverride: localLangOverride,
+    toggleLanguage,
+    setLocalLanguage,
+    resetLocalLanguage,
+  };
+
   if (loading && !bootstrap) {
-    return <SplashScreen splash={splashMeta} />;
+    return (
+      <I18nProvider {...i18nProps}>
+        <SplashScreen splash={splashMeta} lang={effectiveLang} />
+      </I18nProvider>
+    );
   }
 
   if (error && !bootstrap) {
     return (
-      <div className="app-shell">
-        <div className="card empty-state">
-          <div style={{ fontSize: 28, marginBottom: 8 }}>🥀</div>
-          <div style={{ fontWeight: 700, color: 'var(--text)' }}>无法连接到面板服务</div>
-          <div style={{ marginTop: 6 }}>{error}</div>
-          <button className="btn btn-primary btn-sm" style={{ marginTop: 14 }} onClick={() => loadBootstrap()}>
-            重试
-          </button>
+      <I18nProvider {...i18nProps}>
+        <div className="app-shell">
+          <div className="card empty-state">
+            <div style={{ fontSize: 28, marginBottom: 8 }}>🥀</div>
+            <div style={{ fontWeight: 700, color: 'var(--text)' }}>
+              {L('无法连接到面板服务', 'Unable to reach panel service')}
+            </div>
+            <div style={{ marginTop: 6 }}>
+              {error === '__LOAD_FAILED__' ? L('加载失败', 'Failed to load') : error}
+            </div>
+            <button className="btn btn-primary btn-sm" style={{ marginTop: 14 }} onClick={() => loadBootstrap()}>
+              {L('重试', 'Retry')}
+            </button>
+          </div>
         </div>
-      </div>
+      </I18nProvider>
     );
   }
 
@@ -580,17 +673,17 @@ export default function App() {
   const navItems = [
     {
       id: 'profile',
-      label: enableCheckin ? '票根' : '名片',
+      label: enableCheckin ? L('票根', 'Pass') : L('名片', 'Card'),
       icon: enableCheckin ? Ticket : IdCard,
     },
   ];
 
   if (showSitesTab) {
-    navItems.push({ id: 'sites', label: '小站', icon: Globe });
+    navItems.push({ id: 'sites', label: L('小站', 'Sites'), icon: Globe });
   }
 
   if (showProbeTab) {
-    navItems.push({ id: 'probe', label: '探针', icon: Server });
+    navItems.push({ id: 'probe', label: L('探针', 'Probe'), icon: Server });
   }
 
   const pendingReviewCount = Number(
@@ -606,13 +699,13 @@ export default function App() {
   if (isAdmin) {
     navItems.push({
       id: 'visitors',
-      label: '访客',
+      label: L('访客', 'Visitors'),
       icon: Users,
       badge: visitorAttentionCount,
       badgeAlert: pendingReviewCount > 0,
     });
   } else if (enableCheckin) {
-    navItems.push({ id: 'leaderboard', label: '榜单', icon: Trophy });
+    navItems.push({ id: 'leaderboard', label: L('榜单', 'Rank'), icon: Trophy });
   }
 
   const orderedNavItems = sortNavItemsByOrder(navItems, bootstrap?.config?.ui?.navOrder);
@@ -647,6 +740,7 @@ export default function App() {
   };
 
   return (
+    <I18nProvider {...i18nProps}>
     <div
       className={`app-shell ${effectiveTab === 'visitors' ? 'tab-visitors-wide' : ''} ${
         effectiveTab === 'visitors' && showRoamStrip ? 'has-visitors-pet' : ''
@@ -656,13 +750,18 @@ export default function App() {
 
       {bootstrap?.isPreview && (
         <div className="preview-banner">
-          <span>🧪 本地预览模式（当前视角：{isAdmin ? '站长' : '访客'}）</span>
+          <span>
+            {L(
+              `🧪 本地预览模式（当前视角：${isAdmin ? '站长' : '访客'}）`,
+              `🧪 Local Preview (Role: ${isAdmin ? 'Owner' : 'Visitor'})`
+            )}
+          </span>
           <button
             className="btn btn-sm"
             style={{ background: 'var(--bg-elevated)', color: 'var(--text)', padding: '4px 10px' }}
             onClick={handleSwitchPreviewRole}
           >
-            切换视角
+            {L('切换视角', 'Switch Role')}
           </button>
         </div>
       )}
@@ -679,7 +778,10 @@ export default function App() {
             <button
               type="button"
               className="top-music-pill"
-              title={`正在播放：${player.currentTrack.title}（点击暂停/继续）`}
+              title={L(
+                `正在播放：${player.currentTrack.title}（点击暂停/继续）`,
+                `Now playing: ${player.currentTrack.title} (tap to pause/resume)`
+              )}
               onClick={() => player.toggleTrack(player.currentTrack)}
             >
               <Music2 size={12} className="top-music-note" />
@@ -700,10 +802,20 @@ export default function App() {
             onChange={commitDaylight}
             onResetAuto={resetDaylightAuto}
           />
+          <button
+            type="button"
+            className="icon-btn lang-toggle-btn"
+            title={isEn ? '切换为简体中文' : 'Switch to English'}
+            aria-label={isEn ? '切换为简体中文' : 'Switch to English'}
+            onClick={toggleLanguage}
+          >
+            {isEn ? '中' : 'EN'}
+          </button>
           {isAdmin && (
             <button
               className="icon-btn accent"
-              title="面板可视化设置"
+              title={L('面板可视化设置', 'Panel Settings')}
+              aria-label={L('面板可视化设置', 'Panel Settings')}
               onClick={() => {
                 haptic('light');
                 setSettingsSection('profile');
@@ -836,7 +948,7 @@ export default function App() {
 
       {/* Floating Glass Pill Bottom Dock — auto-hides when only 1 tab is visible */}
       {orderedNavItems.length > 1 && (
-        <nav className="bottom-dock-wrap" aria-label="主导航">
+        <nav className="bottom-dock-wrap" aria-label={L('主导航', 'Main navigation')}>
           <div className="bottom-dock">
             {orderedNavItems.map((item) => {
               const Icon = item.icon;
@@ -873,7 +985,9 @@ export default function App() {
           botInfo={bootstrap.config?.bot}
           shareUrl={bootstrap.config?.shareUrl}
           appVersion={bootstrap.appVersion}
-          onPreviewAppearance={(next) => setAppearancePreview(next)}
+          onPreviewAppearance={(next) =>
+            setAppearancePreview((prev) => ({ ...(prev || {}), ...(next || {}) }))
+          }
           onOpenWhatsNew={() =>
             setWhatsNewState({ open: true, mode: 'manual', previousVersion: '' })
           }
@@ -882,6 +996,13 @@ export default function App() {
             setSettingsSection(null);
           }}
           onSaved={(savedRes) => {
+            if (savedRes?.config?.ui?.language !== undefined) {
+              const prevLang = normalizeLanguage(bootstrap?.config?.ui?.language);
+              const nextLang = normalizeLanguage(savedRes.config.ui.language);
+              if (prevLang !== nextLang) {
+                resetLocalLanguage();
+              }
+            }
             setAppearancePreview(null);
             setBootstrapFresh(true);
             setBootstrap((prev) =>
@@ -917,5 +1038,6 @@ export default function App() {
         />
       )}
     </div>
+    </I18nProvider>
   );
 }

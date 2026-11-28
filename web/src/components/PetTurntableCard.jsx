@@ -7,6 +7,7 @@ import {
   SkipBack,
   SkipForward,
 } from 'lucide-react';
+import { useI18n } from '../lib/i18n.jsx';
 import {
   getPetSpeciesMeta,
   isPetCompanionEnabled,
@@ -393,17 +394,33 @@ const NOTE_SPRITE = [
 ];
 
 const TAB_ARRIVAL_LINES = {
-  profile: ['溜达回名片小窝啦 🏡', '欢迎回家，坐下来歇会儿～'],
-  sites: ['我跟过来逛小站啦 ✨', '来看看站长收藏了什么好站'],
-  probe: ['来机房巡逻节点啦 🖥️', '滴——全线节点巡检中'],
-  visitors: ['陪你一起看访客消息 💌', '有新留言我帮你盯着～'],
+  zh: {
+    profile: ['溜达回名片小窝啦 🏡', '欢迎回家，坐下来歇会儿～'],
+    sites: ['我跟过来逛小站啦 ✨', '来看看站长收藏了什么好站'],
+    probe: ['来机房巡逻节点啦 🖥️', '滴——全线节点巡检中'],
+    visitors: ['陪你一起看访客消息 💌', '有新留言我帮你盯着～'],
+  },
+  en: {
+    profile: ['Back in my cozy corner 🏡', 'Welcome home, take a breather~'],
+    sites: ['Tagging along to browse sites ✨', 'Let’s see what’s bookmarked here'],
+    probe: ['Patrolling the server room 🖥️', 'Beep—checking all nodes!'],
+    visitors: ['Keeping you company in inbox 💌', 'Watching out for new messages~'],
+  },
 };
 
 const POKE_LINES = {
-  night: ['呼噜… 再睡五分钟 🌙', '夜深啦，早点休息呀 ✨', '困困的，摸摸头继续睡 💤'],
-  dusk: ['今天的晚霞真好看 🌅', '黄昏风吹着好舒服～', '陪你一起看落日 🌷'],
-  day: ['嘿嘿，被你抓到啦 💕', '今天也要元气满满呀 ☀️', '在草坪上晒太阳好惬意 🌸'],
-  playing: ['这首歌好好听 ♪', '跟着节奏摇起来 ♫', '循环播放中，超喜欢这首 🎧'],
+  zh: {
+    night: ['呼噜… 再睡五分钟 🌙', '夜深啦，早点休息呀 ✨', '困困的，摸摸头继续睡 💤'],
+    dusk: ['今天的晚霞真好看 🌅', '黄昏风吹着好舒服～', '陪你一起看落日 🌷'],
+    day: ['嘿嘿，被你抓到啦 💕', '今天也要元气满满呀 ☀️', '在草坪上晒太阳好惬意 🌸'],
+    playing: ['这首歌好好听 ♪', '跟着节奏摇起来 ♫', '循环播放中，超喜欢这首 🎧'],
+  },
+  en: {
+    night: ['Zzz… five more minutes 🌙', 'Getting late — get some rest ✨', 'Sleepy… pat my head 💤'],
+    dusk: ['What a lovely sunset 🌅', 'The evening breeze feels nice~', 'Watching the sunset with you 🌷'],
+    day: ['Hehe, you caught me 💕', 'Have a bright day ahead ☀️', 'Sunbathing on the lawn 🌸'],
+    playing: ['Love this track ♪', 'Vibing to the beat ♫', 'On repeat — such a great song 🎧'],
+  },
 };
 
 function formatClock(sec = 0) {
@@ -420,23 +437,25 @@ function pickLine(list, seed) {
 
 // Leaf components subscribing to 1Hz player time so neither <App /> nor the pixel pet SVG re-renders while music plays
 function TurntableClockMeta({ performer, duration, player }) {
+  const { L } = useI18n();
   const currentTime = usePlayerTime(player);
   return (
     <div className="turntable-artist">
-      {performer || '最近在听'}
+      {performer || L('最近在听', 'Recently Played')}
       {duration > 0 ? ` · ${formatClock(currentTime)} / ${formatClock(duration)}` : ''}
     </div>
   );
 }
 
 function TurntableProgressBar({ duration, player }) {
+  const { L } = useI18n();
   const currentTime = usePlayerTime(player);
   const progress = duration > 0 ? clamp((Number(currentTime || 0) / duration) * 100, 0, 100) : 0;
   return (
     <div
       className="turntable-progress"
       role="slider"
-      aria-label="播放进度"
+      aria-label={L('播放进度', 'Playback progress')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(progress)}
@@ -453,14 +472,15 @@ function TurntableProgressBar({ duration, player }) {
 }
 
 function RoamTrackSub({ performer, duration, isLoading, isPlaying, player }) {
+  const { L } = useI18n();
   const currentTime = usePlayerTime(player);
   return (
     <div className="pet-roam-sub">
       {isLoading
-        ? '正在缓冲音频…'
+        ? L('正在缓冲音频…', 'Buffering audio…')
         : isPlaying
           ? `${formatClock(currentTime)} / ${formatClock(duration)}`
-          : performer || '站内点击试听'}
+          : performer || L('站内点击试听', 'Tap to preview')}
     </div>
   );
 }
@@ -478,6 +498,7 @@ function PetTurntableCard({
   onSendTrackDm = null,
   sendingTrackId = '',
 }) {
+  const { lang, isEn, L } = useI18n();
   const species = normalizePetSpecies(petSpecies);
   const showPet = isPetCompanionEnabled(petWidget, species);
   const playableCount = player?.playableTracks?.length || 0;
@@ -588,14 +609,30 @@ function PetTurntableCard({
     setActivitySafe('walk');
     stateUntilRef.current = Date.now() + 2600;
 
-    const lines = TAB_ARRIVAL_LINES[tabId] || TAB_ARRIVAL_LINES.profile;
-    const tabLabel =
-      tabId === 'sites' ? '小站' : tabId === 'probe' ? '探针' : tabId === 'visitors' ? '访客页' : '名片小窝';
+    const langLines = TAB_ARRIVAL_LINES[lang] || TAB_ARRIVAL_LINES.zh;
+    const lines = langLines[tabId] || langLines.profile;
+    const tabLabel = isEn
+      ? tabId === 'sites'
+        ? 'Sites'
+        : tabId === 'probe'
+          ? 'Probe'
+          : tabId === 'visitors'
+            ? 'Visitors'
+            : 'Card'
+      : tabId === 'sites'
+        ? '小站'
+        : tabId === 'probe'
+          ? '探针'
+          : tabId === 'visitors'
+            ? '访客页'
+            : '名片小窝';
     const line = isPlayingRef.current
-      ? `♪ 跟着音乐溜达到${tabLabel}啦`
+      ? isEn
+        ? `♪ Followed the music over to ${tabLabel}`
+        : `♪ 跟着音乐溜达到${tabLabel}啦`
       : pickLine(lines, arrivalSeq);
     showBubble(line, 3200);
-  }, [arrivedFromTab, arrivalSeq, tabId, showPet, shouldHide, variant]);
+  }, [arrivedFromTab, arrivalSeq, tabId, showPet, shouldHide, variant, lang, isEn]);
 
   // Clean timers on unmount
   useEffect(
@@ -690,16 +727,17 @@ function PetTurntableCard({
       stateUntilRef.current = Date.now() + 2600;
     }, 1400);
 
+    const pokePool = POKE_LINES[lang] || POKE_LINES.zh;
     if (petGreeting) {
       showBubble(petGreeting, 3000);
     } else if (isPlaying) {
-      showBubble(pickLine(POKE_LINES.playing, nextSeq), 2800);
+      showBubble(pickLine(pokePool.playing, nextSeq), 2800);
     } else if (isNight) {
-      showBubble(pickLine(POKE_LINES.night, nextSeq), 2800);
+      showBubble(pickLine(pokePool.night, nextSeq), 2800);
     } else if (isDusk) {
-      showBubble(pickLine(POKE_LINES.dusk, nextSeq), 2800);
+      showBubble(pickLine(pokePool.dusk, nextSeq), 2800);
     } else {
-      showBubble(pickLine(POKE_LINES.day, nextSeq), 2800);
+      showBubble(pickLine(pokePool.day, nextSeq), 2800);
     }
   };
 
@@ -758,6 +796,7 @@ function PetTurntableCard({
   const trackDuration = Number(player?.duration || currentTrack?.duration || 0);
   const isSendingDm = Boolean(currentTrack?.id && sendingTrackId === currentTrack.id);
   const speciesMeta = getPetSpeciesMeta(species);
+  const speciesName = isEn ? speciesMeta.nameEn || speciesMeta.name : speciesMeta.name;
 
   if (shouldHide) return null;
 
@@ -769,8 +808,8 @@ function PetTurntableCard({
       type="button"
       className={`pet-garden-stage ${variant === 'strip' ? 'is-strip' : ''} ${bubbleText ? 'has-bubble' : ''}`}
       onClick={handlePokePet}
-      aria-label={`互动小宠物：${speciesMeta.name}，点击戳一戳`}
-      title={`点击戳一戳 ${speciesMeta.name}`}
+      aria-label={L(`互动小宠物：${speciesName}，点击戳一戳`, `Interactive pet: ${speciesName}, tap to poke`)}
+      title={L(`点击戳一戳 ${speciesName}`, `Tap to poke ${speciesName}`)}
     >
       {bubbleText && <span className="pet-speech-bubble">{bubbleText}</span>}
 
@@ -913,8 +952,8 @@ function PetTurntableCard({
       </svg>
 
       <span className="pet-garden-badge">
-        {speciesMeta.emoji} {speciesMeta.name}
-        {activity === 'sleep' ? ' · 晚安' : isPlaying ? ' · 听歌中' : ''}
+        {speciesMeta.emoji} {speciesName}
+        {activity === 'sleep' ? L(' · 晚安', ' · Sleepy') : isPlaying ? L(' · 听歌中', ' · Vibing') : ''}
       </span>
     </button>
   );
@@ -922,7 +961,7 @@ function PetTurntableCard({
   // Strip variant for roaming tabs (Sites / Probe / Visitors)
   if (variant === 'strip') {
     return (
-      <div ref={containerRef} className="card pet-roam-strip" aria-label="跨页小宠物与播放状态">
+      <div ref={containerRef} className="card pet-roam-strip" aria-label={L('跨页小宠物与播放状态', 'Roaming pet & playback status')}>
         {showPet && renderGardenScene()}
         {showPlayer && currentTrack && (
           <div className="pet-roam-player">
@@ -943,7 +982,7 @@ function PetTurntableCard({
               <button
                 type="button"
                 className="icon-btn accent"
-                aria-label={isPlaying ? '暂停' : '播放'}
+                aria-label={isPlaying ? L('暂停', 'Pause') : L('播放', 'Play')}
                 onClick={() => player.toggleTrack(currentTrack)}
               >
                 {isLoading ? (
@@ -958,7 +997,7 @@ function PetTurntableCard({
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label="下一首"
+                  aria-label={L('下一首', 'Next track')}
                   onClick={player.nextTrack}
                 >
                   <SkipForward size={14} />
@@ -976,7 +1015,13 @@ function PetTurntableCard({
     <div
       ref={containerRef}
       className="card pet-turntable-card"
-      aria-label={showPlayer ? (showPet ? '迷你黑胶留声机与小宠物窝' : '迷你黑胶留声机') : '像素小宠物花园'}
+      aria-label={
+        showPlayer
+          ? showPet
+            ? L('迷你黑胶留声机与小宠物窝', 'Mini vinyl turntable & pixel pet')
+            : L('迷你黑胶留声机', 'Mini vinyl turntable')
+          : L('像素小宠物花园', 'Pixel pet garden')
+      }
     >
       <div className={`pet-turntable-body ${showPlayer && showPet ? 'is-combo' : 'is-single'}`}>
         {showPlayer && currentTrack && (
@@ -986,8 +1031,8 @@ function PetTurntableCard({
                 type="button"
                 className={`pet-vinyl-disc ${isPlaying ? 'spinning' : ''}`}
                 onClick={() => player.toggleTrack(currentTrack)}
-                aria-label={isPlaying ? '暂停播放' : '点击试听'}
-                title={isPlaying ? '点击暂停' : '点击站内试听'}
+                aria-label={isPlaying ? L('暂停播放', 'Pause') : L('点击试听', 'Preview track')}
+                title={isPlaying ? L('点击暂停', 'Click to pause') : L('点击站内试听', 'Click to preview')}
               >
                 <span className="pet-vinyl-groove" />
                 <span className="pet-vinyl-core" />
@@ -1012,7 +1057,7 @@ function PetTurntableCard({
                   <button
                     type="button"
                     className="turntable-btn"
-                    aria-label="上一首"
+                    aria-label={L('上一首', 'Previous track')}
                     onClick={player.prevTrack}
                   >
                     <SkipBack size={13} />
@@ -1021,7 +1066,7 @@ function PetTurntableCard({
                 <button
                   type="button"
                   className="turntable-btn primary"
-                  aria-label={isPlaying ? '暂停' : '站内试听'}
+                  aria-label={isPlaying ? L('暂停', 'Pause') : L('站内试听', 'Preview')}
                   onClick={() => player.toggleTrack(currentTrack)}
                 >
                   {isLoading ? (
@@ -1031,13 +1076,13 @@ function PetTurntableCard({
                   ) : (
                     <Play size={13} style={{ marginLeft: 1 }} />
                   )}
-                  <span>{isLoading ? '缓冲' : isPlaying ? '暂停' : '试听'}</span>
+                  <span>{isLoading ? L('缓冲', 'Loading') : isPlaying ? L('暂停', 'Pause') : L('试听', 'Play')}</span>
                 </button>
                 {playableCount > 1 && (
                   <button
                     type="button"
                     className="turntable-btn"
-                    aria-label="下一首"
+                    aria-label={L('下一首', 'Next track')}
                     onClick={player.nextTrack}
                   >
                     <SkipForward size={13} />
@@ -1049,12 +1094,15 @@ function PetTurntableCard({
                 <button
                   type="button"
                   className="turntable-dm-btn"
-                  title="发到机器人私聊（支持锁屏与原音质后台播放）"
+                  title={L(
+                    '发到机器人私聊（支持锁屏与原音质后台播放）',
+                    'Send to Bot DM (lossless & background playback)'
+                  )}
                   disabled={isSendingDm}
                   onClick={() => onSendTrackDm(currentTrack)}
                 >
                   {isSendingDm ? <RefreshCw size={12} className="spin" /> : <Send size={12} />}
-                  <span>私聊听</span>
+                  <span>{L('私聊听', 'DM')}</span>
                 </button>
               )}
             </div>
@@ -1069,7 +1117,7 @@ function PetTurntableCard({
                     disabled={Boolean(sendingTrackId)}
                     onClick={() => onSendTrackDm(player.errorTrack || currentTrack)}
                   >
-                    发私聊听
+                    {L('发私聊听', 'Send to DM')}
                   </button>
                 )}
               </div>

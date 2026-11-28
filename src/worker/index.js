@@ -1,6 +1,7 @@
 // Main Cloudflare Worker Entrypoint for RosePanel Bot
 
 import { BRAND_NAME } from '../../web/src/lib/brand.js';
+import { normalizeLanguage } from '../../web/src/lib/language.js';
 import { getThemePresetMeta, normalizeDockStyle, normalizeThemePreset } from '../../web/src/lib/themes.js';
 import { runProbeAlerts } from './alerts.js';
 import { handleApiRequest } from './api.js';
@@ -131,6 +132,7 @@ async function injectSplashIntoHtml(response, env, requestOrigin = '') {
 
     const themePreset = normalizeThemePreset(config.ui?.themePreset);
     const dockStyle = normalizeDockStyle(config.ui?.dockStyle);
+    const language = normalizeLanguage(config.ui?.language);
     const themeMeta = getThemePresetMeta(themePreset);
 
     const splashPayload = {
@@ -140,6 +142,7 @@ async function injectSplashIntoHtml(response, env, requestOrigin = '') {
       emoji: config.profile?.splash?.emoji || '🌹',
       themePreset,
       dockStyle,
+      language,
       emblem: {
         type: config.profile?.emblem?.type || 'builtin',
         variant: config.profile?.emblem?.variant || 'owner',

@@ -60,12 +60,15 @@ export function usePlayerTime(player) {
  *   codecs before the user taps Play, cleanly routing them to Bot DM (`私聊听`) and skipping them in auto-next.
  * - Starts playback synchronously inside click handlers so iOS WKWebView allows audio.play().
  */
-export function useMusicPlayer(tracks = [], { enabled = true, onToast, onFallbackDm } = {}) {
+export function useMusicPlayer(tracks = [], { enabled = true, lang = 'zh', onToast, onFallbackDm } = {}) {
   const audioRef = useRef(null);
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const msgL = (zh, en) => (langRef.current === 'en' ? en : zh);
 
   const currentIdRef = useRef('');
   const attemptSeqRef = useRef(0);
@@ -259,7 +262,10 @@ export function useMusicPlayer(tracks = [], { enabled = true, onToast, onFallbac
       hasPlayedThisAttemptRef.current = false;
 
       if (!track.streamUrl) {
-        const msg = '当前曲目暂不支持站内试听，点「私聊听」收听原音质';
+        const msg = msgL(
+          '当前曲目暂不支持站内试听，点「私聊听」收听原音质',
+          'In-app preview unavailable — tap "Send to DM" for original audio'
+        );
         setCurrentTrackId(track.id);
         currentIdRef.current = track.id;
         reportAttemptError(attemptSeq, msg, { markDmReason: 'unavailable' });
@@ -308,7 +314,13 @@ export function useMusicPlayer(tracks = [], { enabled = true, onToast, onFallbac
           } catch {
             // Ignore pause errors
           }
-          reportAttemptError(attemptSeq, '音频缓冲超时（可能超过 20MB），点「私聊听」收听原音质');
+          reportAttemptError(
+            attemptSeq,
+            msgL(
+              '音频缓冲超时（可能超过 20MB），点「私聊听」收听原音质',
+              'Buffering timed out (file may exceed 20MB) — tap "Send to DM" for original audio'
+            )
+          );
         }
       }, STALL_TIMEOUT_MS);
 
@@ -322,14 +334,23 @@ export function useMusicPlayer(tracks = [], { enabled = true, onToast, onFallbac
             reportAttemptError(
               attemptSeq,
               isUnsupported
-                ? '该曲目超 20MB 或为无损格式，已切换为「私聊听」收听原音质'
-                : '站内试听加载失败，点「私聊听」可收听原音质',
+                ? msgL(
+                    '该曲目超 20MB 或为无损格式，已切换为「私聊听」收听原音质',
+                    'Track exceeds 20MB or uses lossless format — switched to "Send to DM"'
+                  )
+                : msgL(
+                    '站内试听加载失败，点「私聊听」可收听原音质',
+                    'In-app preview failed — tap "Send to DM" for original audio'
+                  ),
               { markDmReason: isUnsupported ? 'unsupported' : '' }
             );
           });
         }
       } catch {
-        reportAttemptError(attemptSeq, '站内试听失败，点「私聊听」可收听原音质');
+        reportAttemptError(
+          attemptSeq,
+          msgL('站内试听失败，点「私聊听」可收听原音质', 'In-app preview failed — tap "Send to DM" for original audio')
+        );
       }
     },
     [clearStallTimer, emitTime, ensureAudio, reportAttemptError]
@@ -494,8 +515,14 @@ export function useMusicPlayer(tracks = [], { enabled = true, onToast, onFallbac
       reportAttemptError(
         attemptSeqRef.current,
         isSrcNotSupported
-          ? '该曲目超 20MB 或格式受限，已自动转为「私聊听」收听原音质'
-          : '音频网络加载异常，可重试或点「私聊听」收听原音质',
+          ? msgL(
+              '该曲目超 20MB 或格式受限，已自动转为「私聊听」收听原音质',
+              'Track exceeds 20MB or format is unsupported — switched to "Send to DM"'
+            )
+          : msgL(
+              '音频网络加载异常，可重试或点「私聊听」收听原音质',
+              'Audio network error — retry or tap "Send to DM" for original audio'
+            ),
         { markDmReason: isSrcNotSupported ? 'unsupported' : '' }
       );
     };

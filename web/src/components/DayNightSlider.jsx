@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useI18n } from '../lib/i18n.jsx';
 import { haptic, lockVerticalSwipes } from '../lib/telegram.js';
 import { describeDaylightStage, settleDaylightPos } from '../lib/themes.js';
 
@@ -1478,8 +1479,9 @@ function DayNightSlider({
     commit(next);
   };
 
+  const { lang, L } = useI18n();
   const cp = clamp(pos, 0, 1);
-  const stage = describeDaylightStage(cp);
+  const stage = describeDaylightStage(cp, lang);
   const lensX = clamp(pos, -0.09, 1.09) * TRAVEL;
   const cx = PAD + D / 2 + lensX;
   const cy = H / 2 + 4; // focus slightly below centre so the crystal bubble frames cottage / bunny / roses
@@ -1493,12 +1495,12 @@ function DayNightSlider({
       className={`dn-slider${dragging ? ' is-dragging' : ''}`}
       role="slider"
       tabIndex={0}
-      aria-label="无级昼夜调光"
+      aria-label={L('无级昼夜调光', 'Stepless day/night dimmer')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct}
-      aria-valuetext={`${stage.label}${isAuto ? '（跟随系统）' : ''}`}
-      title={`${stage.label}（拖动无级调光 · 点按三段直达 · 双击恢复跟随 Telegram）`}
+      aria-valuetext={`${stage.label}${isAuto ? L('（跟随系统）', ' (Auto)') : ''}`}
+      title={`${stage.label}${L('（拖动无级调光 · 点按三段直达 · 双击恢复跟随 Telegram）', ' (Drag to dim · Tap 3 stops · Double-tap to follow Telegram)')}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
@@ -1531,7 +1533,7 @@ function DayNightSlider({
       <div className={`dn-hud${dragging || hudVisible ? ' is-visible' : ''}`} aria-hidden="true">
         <span className="dn-hud-clock">{stage.icon}</span>
         <span className="dn-hud-label">{stage.short}</span>
-        {isAuto && <span className="dn-hud-auto">自动</span>}
+        {isAuto && <span className="dn-hud-auto">{L('自动', 'Auto')}</span>}
       </div>
     </div>
   );

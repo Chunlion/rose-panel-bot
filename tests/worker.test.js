@@ -58,15 +58,18 @@ import {
   CHAT_RETENTION_DAYS_OPTIONS,
   DEFAULT_CONFIG,
   DEFAULT_DOCK_STYLE,
+  DEFAULT_LANGUAGE,
   DEFAULT_MUSIC,
   DEFAULT_NAV_ORDER,
   DEFAULT_THEME_PRESET,
   DOCK_STYLE_IDS,
+  LANGUAGE_IDS,
   MAX_MUSIC_TRACKS,
   THEME_PRESET_IDS,
   loadPanelConfig,
   normalizeChatRetentionDays,
   normalizeDockStyle,
+  normalizeLanguage,
   normalizeMusic,
   normalizeMusicSourceUrl,
   normalizeNavOrder,
@@ -174,8 +177,18 @@ import {
 } from '../web/src/lib/themes.js';
 import {
   buildSourceLink as buildClientSourceLink,
+  formatSourceLabel,
   normalizeSourceParam as normalizeClientSourceParam,
 } from '../web/src/lib/telegram.js';
+import {
+  detectClientLanguage,
+  getLanguageOptionMeta,
+  localizeBadge,
+  localizeCheckinLogReason,
+  localizeDefaultField,
+  localizeLevelTitle,
+  resolveEffectiveLanguage,
+} from '../web/src/lib/language.js';
 import {
   MAX_SEARCH_QUERY_LEN,
   RETENTION_DELETE_BATCH_SIZE,
@@ -9182,21 +9195,24 @@ describe('Theme presets & frosted glass dock style', () => {
       navOrder: DEFAULT_NAV_ORDER,
       themePreset: 'rose',
       dockStyle: 'solid',
+      language: 'auto',
       petSpecies: 'off',
       petWidget: 'auto',
       petTabs: ['profile', 'sites'],
       petGreeting: '',
     });
 
-    // Legacy KV config without ui.themePreset / ui.dockStyle falls back cleanly to rose + solid
+    // Legacy KV config without ui.themePreset / ui.dockStyle / ui.language falls back cleanly to rose + solid + auto
     await kv.put('config:panel', JSON.stringify({ profile: { displayName: 'LegacyCard' } }));
     const legacyCfg = await loadPanelConfig(env);
     expect(legacyCfg.ui.themePreset).toBe('rose');
     expect(legacyCfg.ui.dockStyle).toBe('solid');
+    expect(legacyCfg.ui.language).toBe('auto');
     expect(sanitizePublicConfig(legacyCfg, env, false).ui).toEqual({
       navOrder: DEFAULT_NAV_ORDER,
       themePreset: 'rose',
       dockStyle: 'solid',
+      language: 'auto',
       petSpecies: 'off',
       petWidget: 'auto',
       petTabs: ['profile', 'sites'],
@@ -11964,5 +11980,130 @@ describe('Security & stability hardening (v2.3.1)', () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+});
+
+describe('Bilingual Panel Language (zh / en / auto)', () => {
+  it('normalizes language preferences and persists ui.language across config & 0ms splash HTML', async () => {
+    expect(DEFAULT_LANGUAGE).toBe('auto');
+    expect(LANGUAGE_IDS).toEqual(['auto', 'zh', 'en']);
+    expect(normalizeLanguage('zh-CN')).toBe('zh');
+    expect(normalizeLanguage('zh-TW')).toBe('zh');
+    expect(normalizeLanguage('en-US')).toBe('en');
+    expect(normalizeLanguage('en-GB')).toBe('en');
+    expect(normalizeLanguage('auto')).toBe('auto');
+    expect(normalizeLanguage('fr')).toBe('auto');
+    expect(normalizeLanguage('<script>')).toBe('auto');
+    expect(getLanguageOptionMeta('en').shortEn).toBe('EN');
+
+    const kv = createMemoryKV();
+    const env = {
+      TOPIC_MAP: kv,
+      ASSETS: {
+        async fetch() {
+          return new Response(
+            '<!DOCTYPE html><html><head><meta name="theme-color" content="#FAF4F5" /><title>RosePanel</title></head><body></body></html>',
+            { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+          );
+        },
+      },
+    };
+
+    await savePanelConfig(env, { ui: { language: 'en' } });
+    const saved = await loadPanelConfig(env);
+    expect(saved.ui.language).toBe('en');
+    expect(sanitizePublicConfig(saved, env, false).ui.language).toBe('en');
+
+    const res = await worker.fetch(new Request('https://panel.test/'), env);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('"language":"en"');
+
+    // Invalid language values safely sanitize back to 'auto'
+    await savePanelConfig(env, { ui: { language: 'invalid-lang' } });
+    const reset = await loadPanelConfig(env);
+    expect(reset.ui.language).toBe('auto');
+  });
+
+  it('detects client locale and respects preview > localOverride > configLanguage priority', () => {
+    expect(detectClientLanguage('zh-hans', ['en-US'])).toBe('zh');
+    expect(detectClientLanguage('en', ['zh-CN'])).toBe('en');
+    expect(detectClientLanguage('ja', ['zh-CN'])).toBe('en');
+    expect(detectClientLanguage('', ['zh-CN', 'en-US'])).toBe('zh');
+    expect(detectClientLanguage('', ['en-GB'])).toBe('en');
+    expect(detectClientLanguage('', [])).toBe('zh');
+
+    // Preview takes highest precedence (even over localOverride)
+    expect(
+      resolveEffectiveLanguage({
+        configLanguage: 'zh',
+        localOverride: 'zh',
+        previewLanguage: 'en',
+        tgLanguageCode: 'zh-hans',
+      })
+    ).toBe('en');
+    expect(
+      resolveEffectiveLanguage({
+        configLanguage: 'zh',
+        localOverride: 'zh',
+        previewLanguage: 'auto',
+        tgLanguageCode: 'en',
+      })
+    ).toBe('en');
+
+    // Local visitor override beats server config
+    expect(
+      resolveEffectiveLanguage({
+        configLanguage: 'zh',
+        localOverride: 'en',
+        tgLanguageCode: 'zh-hans',
+      })
+    ).toBe('en');
+
+    // Server forced config beats client locale when no local override
+    expect(
+      resolveEffectiveLanguage({
+        configLanguage: 'en',
+        tgLanguageCode: 'zh-hans',
+      })
+    ).toBe('en');
+
+    // Auto follows client locale
+    expect(
+      resolveEffectiveLanguage({
+        configLanguage: 'auto',
+        tgLanguageCode: 'en-US',
+      })
+    ).toBe('en');
+    expect(
+      resolveEffectiveLanguage({
+        configLanguage: 'auto',
+        tgLanguageCode: 'zh-hans',
+      })
+    ).toBe('zh');
+  });
+
+  it('localizes unmodified built-in defaults to English while preserving custom owner text', () => {
+    expect(localizeDefaultField('statusText', '在线营业中', 'en')).toBe('Online & Available');
+    expect(localizeDefaultField('statusText', '在线营业中', 'zh')).toBe('在线营业中');
+    expect(localizeDefaultField('statusText', '我的自定义状态', 'en')).toBe('我的自定义状态');
+    expect(localizeDefaultField('noteTitle', '来信礼仪', 'en')).toBe('Contact Etiquette');
+    expect(localizeDefaultField('musicTitle', '最近在听', 'en')).toBe('Recently Played');
+    expect(localizeDefaultField('currencyName', '积分', 'en')).toBe('Points');
+
+    expect(localizeLevelTitle({ level: 2, title: '漫游旅人' }, 'en')).toBe('Wanderer');
+    expect(
+      localizeBadge({ id: 'first_checkin', name: '初遇之印', desc: '完成首次每日签到', progressText: '已点亮' }, 'en')
+    ).toEqual({
+      id: 'first_checkin',
+      name: 'First Mark',
+      desc: 'Complete your first daily check-in',
+      progressText: 'Unlocked',
+    });
+    expect(localizeCheckinLogReason('每日签到', 'en')).toBe('Daily check-in');
+    expect(localizeCheckinLogReason('每日签到（连签 7 天奖励）', 'en')).toBe('Daily check-in (7-day streak bonus)');
+    expect(describeDaylightStage(0.95, 'en').short).toBe('Day');
+    expect(describeDaylightStage(0.05, 'en').short).toBe('Night');
+    expect(formatSourceLabel('src_poster', 'en')).toBe('Share Poster');
   });
 });

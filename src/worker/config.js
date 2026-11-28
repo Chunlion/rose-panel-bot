@@ -1,6 +1,11 @@
 // Configuration defaults and KV storage helpers for RosePanel Bot
 
 import {
+  DEFAULT_LANGUAGE,
+  LANGUAGE_IDS,
+  normalizeLanguage,
+} from '../../web/src/lib/language.js';
+import {
   DEFAULT_DOCK_STYLE,
   DEFAULT_THEME_PRESET,
   DOCK_STYLE_IDS,
@@ -38,11 +43,13 @@ import {
 
 export {
   DEFAULT_DOCK_STYLE,
+  DEFAULT_LANGUAGE,
   DEFAULT_PET_SPECIES,
   DEFAULT_PET_TABS,
   DEFAULT_PET_WIDGET,
   DEFAULT_THEME_PRESET,
   DOCK_STYLE_IDS,
+  LANGUAGE_IDS,
   MAX_MUSIC_TRACKS,
   PET_SPECIES_IDS,
   PET_TAB_IDS,
@@ -51,6 +58,7 @@ export {
   STATUS_TONES,
   THEME_PRESET_IDS,
   normalizeDockStyle,
+  normalizeLanguage,
   normalizePetGreeting,
   normalizePetSpecies,
   normalizePetTabs,
@@ -277,6 +285,7 @@ export const DEFAULT_CONFIG = {
   music: structuredClone(DEFAULT_MUSIC),
   ui: {
     navOrder: [...DEFAULT_NAV_ORDER],
+    language: DEFAULT_LANGUAGE, // auto | zh | en
     themePreset: DEFAULT_THEME_PRESET, // rose | ocean | matcha | lavender | mono
     dockStyle: DEFAULT_DOCK_STYLE, // solid | glass
     petSpecies: DEFAULT_PET_SPECIES, // off (default) | bunny | cat | shiba | ghost
@@ -593,6 +602,7 @@ export function mergeConfig(base, override) {
     cloned.music = normalizeMusic(DEFAULT_MUSIC, cloned.music);
     cloned.ui = {
       navOrder: normalizeNavOrder(cloned.ui?.navOrder),
+      language: normalizeLanguage(cloned.ui?.language),
       themePreset: normalizeThemePreset(cloned.ui?.themePreset),
       dockStyle: normalizeDockStyle(cloned.ui?.dockStyle),
       petSpecies: normalizePetSpecies(cloned.ui?.petSpecies),
@@ -694,6 +704,7 @@ export function mergeConfig(base, override) {
     music: normalizeMusic(base.music, override.music),
     ui: {
       navOrder: normalizeNavOrder(override.ui?.navOrder ?? base.ui?.navOrder),
+      language: normalizeLanguage(override.ui?.language ?? base.ui?.language),
       themePreset: normalizeThemePreset(override.ui?.themePreset ?? base.ui?.themePreset),
       dockStyle: normalizeDockStyle(override.ui?.dockStyle ?? base.ui?.dockStyle),
       petSpecies: normalizePetSpecies(override.ui?.petSpecies ?? base.ui?.petSpecies),
@@ -917,6 +928,7 @@ export async function savePanelConfig(env, nextConfig) {
     merged.music = normalizeMusic(DEFAULT_MUSIC, merged.music);
     merged.ui = {
       navOrder: normalizeNavOrder(merged.ui?.navOrder),
+      language: normalizeLanguage(merged.ui?.language),
       themePreset: normalizeThemePreset(merged.ui?.themePreset),
       dockStyle: normalizeDockStyle(merged.ui?.dockStyle),
       petSpecies: normalizePetSpecies(merged.ui?.petSpecies),
@@ -1147,6 +1159,7 @@ export function sanitizePublicConfig(config, env, isAdmin = false, requestOrigin
     },
     ui: {
       navOrder: normalizeNavOrder(config.ui?.navOrder),
+      language: normalizeLanguage(config.ui?.language),
       themePreset: normalizeThemePreset(config.ui?.themePreset),
       dockStyle: normalizeDockStyle(config.ui?.dockStyle),
       petSpecies: normalizePetSpecies(config.ui?.petSpecies),
