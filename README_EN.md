@@ -51,7 +51,7 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 | **🎵 Forward-to-Playlist & Turntable** | Forward Telegram audio to auto-build your playlist; ≤20MB streams in-panel, >20MB lossless auto-routes to Bot DM |
 | **📡 Multi-Protocol Server Probe** | Komari (with per-line latency & packet loss), Nezha v1/v0, NodeGet & generic JSON with optional offline/load alerts |
 | **🌐 Public & Private Sites** | Personal links card with server-isolated owner-only private bookmarks, QR share posters, `src_` attribution & monthly visits |
-| **🎨 Responsive Dual-Column & 5 Themes** | Adapts cleanly across phones, foldables, iPad & desktop with a stepless day/night slider and optional pixel pets (off by default) |
+| **🎨 Dual-Column, Bilingual & 5 Themes** | Adapts from 360px iOS / Android phones to foldables (iPhone Duo), iPad & desktop; built-in EN / 中文 toggle, stepless daylight slider & optional pixel pets |
 | **🌸 Group Check-in & Badges (Optional)** | Off by default with zero overhead; toggle on for `/checkin` streaks, 7 tiers, 8 SVG enamel badges & leaderboard |
 
 ---
@@ -93,7 +93,9 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 
 - Forward any Telegram audio file (multi-select supported) to your Bot DM to build your **🎵 最近在听** playlist (auto-hidden when empty); ≤20MB streams across tabs in the mini turntable while >20MB lossless tracks auto-route to **🎧 私聊听** via zero-egress `sendAudio`.
 
-### 5 · Responsive Dual-Column Across Foldables, iPad & Desktop
+### 5 · Responsive Across Phones (iOS / Android), Foldables, iPad & Desktop + Bilingual UI
+
+Adapts seamlessly from compact 360px iOS / Android screens to wide-screen foldables (iPhone Duo), iPad, and desktop — dual-column cards & Split View visitor chat on wide screens, with built-in Simplified Chinese / English UI (`Auto` + top-bar `EN / 中` toggle) and zero-overflow narrow-screen layouts.
 
 <div align="center">
   <img src="docs/assets/duo/duo-before-after.webp" alt="Before and after wide-screen dual-column layout on foldables and tablets" width="96%" />
