@@ -682,6 +682,7 @@ select {
 /* Filter Chips */
 .chip-row {
   display: flex;
+  flex-shrink: 0;
   gap: 8px;
   overflow-x: auto;
   padding-bottom: 4px;
@@ -1961,6 +1962,7 @@ select {
 }
 
 .chat-composer-wrap {
+  flex-shrink: 0;
   background: var(--bg-elevated);
   border-top: 1px solid var(--border);
   padding: 9px 10px;
@@ -4138,10 +4140,9 @@ button.visitor-summary-pill {
   }
 
   .visitors-master {
-    display: flex;
-    flex-direction: column;
+    display: block;
     min-width: 0;
-    height: calc(100dvh - 142px);
+    height: calc(100dvh - 150px);
     min-height: 240px;
     max-height: 780px;
     overflow-y: auto;
@@ -4151,12 +4152,11 @@ button.visitor-summary-pill {
   }
 
   .visitors-master-scroll {
-    flex: 0 0 auto;
-    min-height: 0;
+    padding-bottom: 8px;
   }
 
   .visitors-master-scroll > .card {
-    margin-bottom: 4px;
+    margin-bottom: 0;
   }
 
   .visitors-row.is-selected {
@@ -4172,7 +4172,7 @@ button.visitor-summary-pill {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    height: calc(100dvh - 142px);
+    height: calc(100dvh - 150px);
     min-height: 240px;
     max-height: 780px;
     background: var(--bg-elevated);
@@ -4184,7 +4184,7 @@ button.visitor-summary-pill {
 
   .preview-banner ~ main .visitors-master,
   .preview-banner ~ main .visitors-detail {
-    height: calc(100dvh - 190px);
+    height: calc(100dvh - 196px);
   }
 
   .visitors-detail-head {
