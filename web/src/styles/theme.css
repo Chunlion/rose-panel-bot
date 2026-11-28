@@ -4298,4 +4298,473 @@ button.visitor-summary-pill {
     color: var(--text-muted);
     gap: 8px;
   }
+
+  .app-shell.has-visitors-pet .visitors-master,
+  .app-shell.has-visitors-pet .visitors-detail {
+    height: calc(100dvh - 248px);
+  }
+}
+
+/* ==========================================================================
+   Pixel Pet Garden + Mini Vinyl Turntable & Cross-Tab Roaming Strip
+   ========================================================================== */
+
+@keyframes vinylSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes petBubbleIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.top-music-pill {
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 4px 10px;
+  height: 30px;
+  max-width: 150px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.top-music-pill:active {
+  transform: scale(0.95);
+}
+
+.top-music-note {
+  flex-shrink: 0;
+}
+
+.top-music-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.music-track-row.is-playing .music-track-index {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.music-track-row.is-playing .music-track-title {
+  color: var(--accent);
+}
+
+/* Full Turntable + Pet Garden Card (TicketTab bottom-left) */
+.pet-turntable-card {
+  container-type: inline-size;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.pet-turntable-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pet-turntable-body.is-combo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+@container (max-width: 330px) {
+  .pet-turntable-body.is-combo {
+    grid-template-columns: 1fr;
+  }
+}
+
+.turntable-pane {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.turntable-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pet-vinyl-disc {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  background:
+    radial-gradient(circle at 50% 50%, var(--accent) 0 8px, #231920 8.5px 13px, #352731 13.5px 14.5px, #1d151b 15px 19px, #2f222c 19.5px 20.5px, #191217 21px);
+  box-shadow: 0 4px 12px rgba(var(--shadow-rgb), 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: vinylSpin 7s linear infinite;
+  animation-play-state: paused;
+}
+
+.pet-vinyl-disc.spinning {
+  animation-play-state: running;
+}
+
+.pet-vinyl-disc.sm {
+  width: 34px;
+  height: 34px;
+  cursor: default;
+}
+
+.pet-vinyl-groove {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+
+.pet-vinyl-core {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.turntable-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.turntable-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.turntable-artist {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.turntable-progress {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.turntable-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-grad-from), var(--accent));
+  transition: width 0.2s linear;
+}
+
+.turntable-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.turntable-transport {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.turntable-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.turntable-btn:active {
+  transform: scale(0.94);
+}
+
+.turntable-btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+  padding: 0 11px;
+  box-shadow: 0 3px 10px rgba(var(--accent-rgb), 0.24);
+}
+
+.turntable-dm-btn {
+  border: none;
+  background: var(--accent-soft);
+  color: var(--accent);
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.turntable-dm-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.turntable-err-hint {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--amber);
+  background: var(--amber-soft);
+  padding: 4px 8px;
+  border-radius: 9px;
+}
+
+/* Interactive Pixel Pet Garden Stage */
+.pet-garden-stage {
+  position: relative;
+  width: 100%;
+  height: 112px;
+  min-height: 112px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  cursor: pointer;
+  display: block;
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.16s ease;
+}
+
+.pet-turntable-body.is-combo .pet-garden-stage {
+  height: 100%;
+  min-height: 112px;
+}
+
+.pet-garden-stage:active {
+  transform: scale(0.985);
+}
+
+.pet-garden-stage.is-strip {
+  min-height: 76px;
+  height: 76px;
+  flex: 1 1 240px;
+}
+
+.pet-garden-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  shape-rendering: crispEdges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.pet-garden-badge {
+  position: absolute;
+  left: 7px;
+  top: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(24, 14, 22, 0.44);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.pet-garden-stage.has-bubble .pet-garden-badge {
+  opacity: 0;
+}
+
+.pet-speech-bubble {
+  position: absolute;
+  left: 50%;
+  top: 7px;
+  transform: translateX(-50%);
+  z-index: 3;
+  max-width: calc(100% - 16px);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--accent-line);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  animation: petBubbleIn 0.2s ease;
+}
+
+/* Cross-Tab Roaming Pet Garden Strip (Sites / Probe / Visitors) */
+.pet-roam-strip {
+  margin-top: 12px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pet-roam-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 1 280px;
+  min-width: 210px;
+}
+
+.pet-roam-track {
+  flex: 1;
+  min-width: 0;
+}
+
+.pet-roam-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pet-roam-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-roam-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+/* Settings Pet Picker */
+.pet-mode-row,
+.pet-tab-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pet-species-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 700px) {
+  .pet-species-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.pet-species-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-subtle);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+}
+
+.pet-species-card:active {
+  transform: scale(0.98);
+}
+
+.pet-species-card.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pet-species-emoji {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.pet-species-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-vinyl-disc {
+    animation: none;
+  }
 }

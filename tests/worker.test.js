@@ -93,7 +93,12 @@ import {
   normalizeKomariLatencyMap,
   normalizeNodeMetrics,
 } from '../src/worker/komari.js';
-import { normalizeStickerObject, parseStickerPackName } from '../src/worker/telegram.js';
+import {
+  clearMusicFilePathCache,
+  normalizeStickerObject,
+  parseStickerPackName,
+  resolveAudioMimeType,
+} from '../src/worker/telegram.js';
 import { renderTurnstileVerifyPage } from '../src/worker/turnstile.js';
 import { checkLatestRelease, compareSemver, syncForkWithUpstream } from '../src/worker/updater.js';
 import { APP_VERSION } from '../src/worker/version.js';
@@ -9161,6 +9166,10 @@ describe('Theme presets & frosted glass dock style', () => {
       navOrder: DEFAULT_NAV_ORDER,
       themePreset: 'rose',
       dockStyle: 'solid',
+      petSpecies: 'bunny',
+      petWidget: 'auto',
+      petTabs: ['profile', 'sites'],
+      petGreeting: '',
     });
 
     // Legacy KV config without ui.themePreset / ui.dockStyle falls back cleanly to rose + solid
@@ -9172,6 +9181,10 @@ describe('Theme presets & frosted glass dock style', () => {
       navOrder: DEFAULT_NAV_ORDER,
       themePreset: 'rose',
       dockStyle: 'solid',
+      petSpecies: 'bunny',
+      petWidget: 'auto',
+      petTabs: ['profile', 'sites'],
+      petGreeting: '',
     });
 
     // Saving valid preset + glass dock persists and survives reload; invalid inputs safely fall back
@@ -10804,4 +10817,222 @@ describe('Zero-command music playlist (PR #28)', () => {
       }
     }
   );
+});
+
+describe('In-panel signed music streaming proxy & Pixel Pet UI config', () => {
+  it('normalizes and persists ui.petSpecies, petWidget, petTabs and petGreeting safely', async () => {
+    const kv = createMemoryKV();
+    const env = { TOPIC_MAP: kv, BOT_TOKEN: '123456:TEST_TOKEN', ADMIN_IDS: '99999' };
+
+    const defaults = await loadPanelConfig(env);
+    expect(defaults.ui.petSpecies).toBe('bunny');
+    expect(defaults.ui.petWidget).toBe('auto');
+    expect(defaults.ui.petTabs).toEqual(['profile', 'sites']);
+    expect(defaults.ui.petGreeting).toBe('');
+
+    const saved = await savePanelConfig(env, {
+      ui: {
+        petSpecies: 'shiba',
+        petWidget: 'pet',
+        petTabs: ['profile', 'sites', 'probe', 'bogus_tab', 'sites'],
+        petGreeting: '   主人正在写代码   \n  欢迎留言   ',
+      },
+    });
+    expect(saved.ui.petSpecies).toBe('shiba');
+    expect(saved.ui.petWidget).toBe('pet');
+    expect(saved.ui.petTabs).toEqual(['profile', 'sites', 'probe']);
+    expect(saved.ui.petGreeting).toBe('主人正在写代码 欢迎留言');
+
+    const pub = sanitizePublicConfig(saved, env, false, 'https://panel.test');
+    expect(pub.ui.petSpecies).toBe('shiba');
+    expect(pub.ui.petWidget).toBe('pet');
+    expect(pub.ui.petTabs).toEqual(['profile', 'sites', 'probe']);
+    expect(pub.ui.petGreeting).toBe('主人正在写代码 欢迎留言');
+
+    // Invalid values fall back cleanly to defaults
+    const fallback = await savePanelConfig(env, {
+      ui: { petSpecies: 'dragon', petWidget: 'invalid', petTabs: [] },
+    });
+    expect(fallback.ui.petSpecies).toBe('bunny');
+    expect(fallback.ui.petWidget).toBe('auto');
+    expect(fallback.ui.petTabs).toEqual([]);
+  });
+
+  it.each(['kv', 'd1'])(
+    'mints signed streamUrl on bootstrap, forwards Range 206 with audio MIME, caches file_path, and rejects 403/404/413 [%s]',
+    async (storageMode) => {
+    clearMusicFilePathCache();
+    expect(resolveAudioMimeType('music/file_1.mp3', 'application/octet-stream')).toBe('audio/mpeg');
+    expect(resolveAudioMimeType('music/file_2.m4a', 'application/octet-stream')).toBe('audio/mp4');
+    expect(resolveAudioMimeType('music/file_3.flac', 'application/octet-stream')).toBe('audio/flac');
+
+    const kv = createMemoryKV();
+    const db = storageMode === 'd1' ? createD1Shim() : undefined;
+    const env = { TOPIC_MAP: kv, ...(db ? { DB: db } : {}), BOT_TOKEN: '123456:STREAM_SECRET', ADMIN_IDS: '99999' };
+
+    await savePanelConfig(env, {
+      music: {
+        enabled: true,
+        title: '最近在听',
+        tracks: [
+          {
+            id: 'trk_demo1',
+            fileId: 'AUDIO_FILE_ID_STREAM_1234567890',
+            fileUniqueId: 'UNIQ_STREAM_1',
+            title: '淡季',
+            performer: 'i.c',
+            duration: 179,
+            addedAt: Date.now(),
+          },
+          {
+            id: 'trk_huge1',
+            fileId: 'AUDIO_FILE_ID_HUGE_123456789012',
+            fileUniqueId: 'UNIQ_HUGE_1',
+            title: '无损大文件',
+            performer: 'FLAC',
+            duration: 320,
+            addedAt: Date.now() - 1000,
+          },
+        ],
+      },
+    });
+
+    const origFetch = globalThis.fetch;
+    let getFileCalls = 0;
+    let fileDownloadRanges = [];
+    let staleFirstAttempt = true;
+
+    globalThis.fetch = async (url, init = {}) => {
+      const u = String(url);
+      if (u.includes('/getFile')) {
+        getFileCalls += 1;
+        const body = JSON.parse(init.body || '{}');
+        if (body.file_id === 'AUDIO_FILE_ID_HUGE_123456789012') {
+          return new Response(JSON.stringify({ ok: false, description: 'Bad Request: file is too big' }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            result: {
+              file_id: body.file_id,
+              file_size: 4096,
+              file_path: getFileCalls > 1 ? 'music/refreshed.mp3' : 'music/demo.mp3',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (u.includes('/file/bot123456:STREAM_SECRET/music/demo.mp3')) {
+        const range = init.headers?.Range || init.headers?.range || '';
+        fileDownloadRanges.push(range);
+        if (range === 'bytes=10-19' && staleFirstAttempt) {
+          staleFirstAttempt = false;
+          return new Response('Not Found', { status: 404 });
+        }
+        if (range === 'bytes=0-1') {
+          return new Response(new Uint8Array([0xff, 0xfb]), {
+            status: 206,
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'Content-Range': 'bytes 0-1/4096',
+              'Content-Length': '2',
+            },
+          });
+        }
+        return new Response(new Uint8Array([1, 2, 3, 4]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': '4' },
+        });
+      }
+      if (u.includes('/file/bot123456:STREAM_SECRET/music/refreshed.mp3')) {
+        const range = init.headers?.Range || init.headers?.range || '';
+        fileDownloadRanges.push(`refreshed:${range}`);
+        return new Response(new Uint8Array(10), {
+          status: 206,
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'Content-Range': 'bytes 10-19/4096',
+            'Content-Length': '10',
+          },
+        });
+      }
+      return origFetch(url, init);
+    };
+
+    try {
+      // 1. Bootstrap returns signed streamUrl without leaking fileId or BOT_TOKEN
+      const bootRes = await worker.fetch(new Request('https://panel.test/api/bootstrap'), env);
+      expect(bootRes.status).toBe(200);
+      const bootJson = await bootRes.json();
+      const tracks = bootJson.config.music.tracks;
+      expect(tracks).toHaveLength(2);
+      expect(tracks[0].fileId).toBeUndefined();
+      expect(tracks[0].streamUrl).toMatch(/^\/api\/music\/stream\/trk_demo1\?exp=\d+&sig=[0-9a-f]+$/);
+      expect(JSON.stringify(tracks)).not.toContain('STREAM_SECRET');
+      expect(JSON.stringify(tracks)).not.toContain('AUDIO_FILE_ID');
+
+      // 2. Invalid/tampered signature -> 403
+      const badSigRes = await worker.fetch(
+        new Request('https://panel.test/api/music/stream/trk_demo1?exp=9999999999&sig=deadbeef'),
+        env
+      );
+      expect(badSigRes.status).toBe(403);
+
+      // 3. Valid Range: bytes=0-1 probe -> 206 Partial Content + normalized audio/mpeg
+      const probeRes = await worker.fetch(
+        new Request(`https://panel.test${tracks[0].streamUrl}`, {
+          headers: { Range: 'bytes=0-1' },
+        }),
+        env
+      );
+      expect(probeRes.status).toBe(206);
+      expect(probeRes.headers.get('Content-Type')).toBe('audio/mpeg');
+      expect(probeRes.headers.get('Accept-Ranges')).toBe('bytes');
+      expect(probeRes.headers.get('Content-Range')).toBe('bytes 0-1/4096');
+      expect(getFileCalls).toBe(1);
+
+      // 4. Second request uses cached file_path (no extra getFile call)
+      const secondRes = await worker.fetch(
+        new Request(`https://panel.test${tracks[0].streamUrl}`, { method: 'HEAD' }),
+        env
+      );
+      expect(secondRes.status).toBe(200);
+      expect(secondRes.headers.get('Content-Type')).toBe('audio/mpeg');
+      expect(getFileCalls).toBe(1);
+
+      // 5. Stale cached file_path returning 404 automatically retries getFile once and succeeds
+      const retryRes = await worker.fetch(
+        new Request(`https://panel.test${tracks[0].streamUrl}`, {
+          headers: { Range: 'bytes=10-19' },
+        }),
+        env
+      );
+      expect(retryRes.status).toBe(206);
+      expect(retryRes.headers.get('Content-Range')).toBe('bytes 10-19/4096');
+      expect(getFileCalls).toBe(2);
+
+      // 6. Oversized >20MB track returns 413 FILE_TOO_LARGE
+      const hugeRes = await worker.fetch(
+        new Request(`https://panel.test${tracks[1].streamUrl}`),
+        env
+      );
+      expect(hugeRes.status).toBe(413);
+      const hugeJson = await hugeRes.json();
+      expect(hugeJson.code).toBe('FILE_TOO_LARGE');
+
+      // 7. Disabled playlist immediately rejects stream with 404
+      await savePanelConfig(env, { music: { enabled: false } });
+      const disabledRes = await worker.fetch(
+        new Request(`https://panel.test${tracks[0].streamUrl}`),
+        env
+      );
+      expect(disabledRes.status).toBe(404);
+    } finally {
+      globalThis.fetch = origFetch;
+      clearMusicFilePathCache();
+    }
+  });
 });

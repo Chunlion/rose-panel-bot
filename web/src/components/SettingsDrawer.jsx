@@ -39,6 +39,16 @@ import {
   normalizeThemePreset,
 } from '../lib/themes.js';
 import {
+  PET_SPECIES_OPTIONS,
+  PET_TAB_OPTIONS,
+  PET_WIDGET_OPTIONS,
+  getPetSpeciesMeta,
+  normalizePetGreeting,
+  normalizePetSpecies,
+  normalizePetTabs,
+  normalizePetWidget,
+} from '../lib/pets.js';
+import {
   STATUS_STICKERS,
   STATUS_TONE_OPTIONS,
   getStatusStickerUrl,
@@ -859,21 +869,47 @@ export default function SettingsDrawer({
         {section === 'profile' && (() => {
           const themePreset = normalizeThemePreset(draft.ui?.themePreset);
           const dockStyle = normalizeDockStyle(draft.ui?.dockStyle);
+          const petSpecies = normalizePetSpecies(draft.ui?.petSpecies);
+          const petWidget = normalizePetWidget(draft.ui?.petWidget);
+          const petTabs = normalizePetTabs(draft.ui?.petTabs);
+          const petGreeting = String(draft.ui?.petGreeting || '');
           const themeMeta = getThemePresetMeta(themePreset);
           const dockMeta = getDockStyleMeta(dockStyle);
-          const updateAppearance = (patch) => {
-            haptic('light');
+          const petMeta = getPetSpeciesMeta(petSpecies);
+          const updateAppearance = (patch, { silent = false } = {}) => {
+            if (!silent) haptic('light');
             const nextThemePreset = normalizeThemePreset(patch.themePreset ?? themePreset);
             const nextDockStyle = normalizeDockStyle(patch.dockStyle ?? dockStyle);
+            const nextPetSpecies = normalizePetSpecies(patch.petSpecies ?? petSpecies);
+            const nextPetWidget = normalizePetWidget(patch.petWidget ?? petWidget);
+            const nextPetTabs = normalizePetTabs(patch.petTabs ?? petTabs);
+            const nextPetGreeting =
+              patch.petGreeting !== undefined ? String(patch.petGreeting).slice(0, 48) : petGreeting;
             setDraft((prev) => ({
               ...prev,
               ui: {
                 ...(prev.ui || {}),
                 themePreset: nextThemePreset,
                 dockStyle: nextDockStyle,
+                petSpecies: nextPetSpecies,
+                petWidget: nextPetWidget,
+                petTabs: nextPetTabs,
+                petGreeting: nextPetGreeting,
               },
             }));
-            onPreviewAppearance?.({ themePreset: nextThemePreset, dockStyle: nextDockStyle });
+            onPreviewAppearance?.({
+              themePreset: nextThemePreset,
+              dockStyle: nextDockStyle,
+              petSpecies: nextPetSpecies,
+              petWidget: nextPetWidget,
+              petTabs: nextPetTabs,
+              petGreeting: normalizePetGreeting(nextPetGreeting),
+            });
+          };
+          const togglePetTab = (tabId) => {
+            const exists = petTabs.includes(tabId);
+            const next = exists ? petTabs.filter((id) => id !== tabId) : [...petTabs, tabId];
+            updateAppearance({ petTabs: next });
           };
           const emblemModeLabel =
             emblem.type === 'tg_sticker' ? 'TG 贴纸' : emblem.type === 'url' ? '图片链接' : '内置玫瑰';
@@ -1109,9 +1145,9 @@ export default function SettingsDrawer({
                 >
                   <span className="update-collapse-title">
                     <Palette size={14} color="var(--accent)" style={{ flexShrink: 0 }} />
-                    <span>主题配色与底栏风格</span>
+                    <span>主题配色、底栏与小宠物</span>
                     <span className="update-collapse-badge">
-                      {themeMeta.name} · {dockMeta.name}
+                      {themeMeta.name} · {dockMeta.name} · {petWidget === 'off' ? '已关宠物' : petMeta.name}
                     </span>
                   </span>
                   {profilePanels.appearance ? (
@@ -1184,6 +1220,88 @@ export default function SettingsDrawer({
                         );
                       })}
                     </div>
+
+                    <div className="field-label" style={{ marginTop: 16, marginBottom: 8 }}>
+                      小宠物与迷你黑胶唱片机（支持站内试听与昼夜联动）
+                    </div>
+                    <div className="pet-mode-row">
+                      {PET_WIDGET_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`pill ${petWidget === opt.id ? 'rose' : ''}`}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => updateAppearance({ petWidget: opt.id })}
+                        >
+                          {opt.name}
+                        </button>
+                      ))}
+                    </div>
+
+                    {petWidget !== 'off' && (
+                      <>
+                        <div className="field-label" style={{ marginTop: 12, marginBottom: 8 }}>
+                          选择小宠物形象（纯轻量像素，点击实时预览）
+                        </div>
+                        <div className="pet-species-grid">
+                          {PET_SPECIES_OPTIONS.map((opt) => {
+                            const selected = petSpecies === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                className={`pet-species-card ${selected ? 'selected' : ''}`}
+                                aria-pressed={selected}
+                                onClick={() => updateAppearance({ petSpecies: opt.id })}
+                              >
+                                <span className="pet-species-emoji" aria-hidden="true">
+                                  {opt.emoji}
+                                </span>
+                                <span className="pet-species-meta">
+                                  <span className="theme-preset-name">{opt.name}</span>
+                                  <span className="theme-preset-desc">{opt.desc}</span>
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="field-label" style={{ marginTop: 12, marginBottom: 6 }}>
+                          宠物允许出没的页面（切换页面时小宠物会跟着溜达过去，默认避开访客页）
+                        </div>
+                        <div className="pet-tab-pills">
+                          {PET_TAB_OPTIONS.map((t) => {
+                            const active = petTabs.includes(t.id);
+                            return (
+                              <button
+                                key={t.id}
+                                type="button"
+                                className={`pill ${active ? 'rose' : ''}`}
+                                style={{ cursor: 'pointer' }}
+                                aria-pressed={active}
+                                onClick={() => togglePetTab(t.id)}
+                              >
+                                {active ? '✓ ' : ''}
+                                {t.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {petSpecies !== 'off' && (
+                          <div className="field" style={{ marginTop: 12, marginBottom: 2 }}>
+                            <label className="field-label">戳一戳小宠物的专属台词（可选，留空按昼夜/听歌自动冒泡）</label>
+                            <input
+                              className="input"
+                              maxLength={48}
+                              value={petGreeting}
+                              onChange={(e) => updateAppearance({ petGreeting: e.target.value }, { silent: true })}
+                              placeholder="例如：主人正在认真写代码，有事留言就行～"
+                            />
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 )}
               </div>

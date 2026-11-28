@@ -1,7 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Globe,
   IdCard,
+  Music2,
+  Pause,
+  Play,
   RefreshCw,
   Server,
   Settings,
@@ -12,6 +15,7 @@ import {
 import DayNightSlider from './components/DayNightSlider.jsx';
 import { TicketEmblem } from './components/Emblems.jsx';
 import LeaderboardTab from './components/LeaderboardTab.jsx';
+import PetTurntableCard from './components/PetTurntableCard.jsx';
 import ProbeTab from './components/ProbeTab.jsx';
 import SettingsDrawer from './components/SettingsDrawer.jsx';
 import SitesTab from './components/SitesTab.jsx';
@@ -20,12 +24,21 @@ import VisitorsTab from './components/VisitorsTab.jsx';
 import WhatsNewModal, { SEEN_VERSION_STORAGE_KEY } from './components/WhatsNewModal.jsx';
 import { apiRequest, getDevRole, setDevRole } from './lib/api.js';
 import {
+  normalizePetGreeting,
+  normalizePetSpecies,
+  normalizePetTabs,
+  normalizePetWidget,
+} from './lib/pets.js';
+import {
+  closeMiniApp,
   getLaunchTarget,
   getTelegramColorScheme,
+  getTelegramInitData,
   getTelegramUserId,
   haptic,
   initTelegramWebApp,
   onColorSchemeChange,
+  openExternalUrl,
   syncTelegramChrome,
 } from './lib/telegram.js';
 import {
@@ -34,6 +47,7 @@ import {
   normalizeDockStyle,
   normalizeThemePreset,
 } from './lib/themes.js';
+import { useMusicPlayer } from './lib/useMusicPlayer.js';
 
 const BOOT_CACHE_PREFIX = 'rose_panel_boot_v1:';
 const THEME_MODE_STORAGE_KEY = 'rose_panel_theme_mode';
@@ -223,6 +237,22 @@ export default function App() {
   const activeDockStyle = normalizeDockStyle(
     appearancePreview?.dockStyle ?? activeUiSource?.dockStyle
   );
+  const activePetSpecies = normalizePetSpecies(
+    appearancePreview?.petSpecies ?? bootstrap?.config?.ui?.petSpecies
+  );
+  const activePetWidget = normalizePetWidget(
+    appearancePreview?.petWidget ?? bootstrap?.config?.ui?.petWidget
+  );
+  const activePetTabs = useMemo(
+    () => normalizePetTabs(appearancePreview?.petTabs ?? bootstrap?.config?.ui?.petTabs),
+    [appearancePreview?.petTabs, bootstrap?.config?.ui?.petTabs]
+  );
+  const activePetGreeting = normalizePetGreeting(
+    appearancePreview?.petGreeting ?? bootstrap?.config?.ui?.petGreeting
+  );
+  const [petMigration, setPetMigration] = useState({ fromTab: '', seq: 0 });
+  const [sendingTrackId, setSendingTrackId] = useState('');
+  const sendingTrackRef = useRef('');
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -230,6 +260,80 @@ export default function App() {
       setToast((curr) => (curr === msg ? '' : curr));
     }, 2600);
   }, []);
+
+  const musicTracks = useMemo(() => {
+    const mc = bootstrap?.config?.music;
+    return mc && mc.enabled !== false && Array.isArray(mc.tracks) ? mc.tracks : [];
+  }, [bootstrap?.config?.music]);
+
+  const sendTrackToDm = useCallback(
+    async (track) => {
+      if (!track?.id || sendingTrackRef.current) return;
+      sendingTrackRef.current = track.id;
+      haptic('medium');
+      const rawBot = String(bootstrap?.config?.bot?.username || '').replace(/^@/, '').trim();
+      const cleanHandle = String(bootstrap?.config?.profile?.handle || '').replace(/^@/, '').trim();
+      const uname =
+        rawBot || (cleanHandle && cleanHandle !== 'your_bot' && /bot$/i.test(cleanHandle) ? cleanHandle : '');
+      const songDeepLink = uname ? `https://t.me/${uname}?start=song_${encodeURIComponent(track.id)}` : '';
+
+      if (!getTelegramInitData()) {
+        try {
+          if (songDeepLink) {
+            openExternalUrl(songDeepLink);
+          } else if (track.sourceUrl) {
+            openExternalUrl(track.sourceUrl);
+          } else {
+            showToast('请在 Telegram 内打开面板发送音频到私聊');
+          }
+        } finally {
+          sendingTrackRef.current = '';
+        }
+        return;
+      }
+
+      try {
+        setSendingTrackId(track.id);
+        const res = await apiRequest('/api/music/play', {
+          method: 'POST',
+          body: { id: track.id },
+        });
+        if (res?.delivered) {
+          haptic('success');
+          showToast(`🎵 已将「${track.title}」发到机器人私聊，支持锁屏后台听`);
+          return;
+        }
+        if (res?.needsDeepLink) {
+          const targetLink = res.deepLink || songDeepLink;
+          if (targetLink) {
+            openExternalUrl(targetLink);
+            closeMiniApp();
+            return;
+          }
+          if (res.sourceUrl || track.sourceUrl) {
+            openExternalUrl(res.sourceUrl || track.sourceUrl);
+            return;
+          }
+          showToast('请先在机器人私聊点「开始」后再试');
+        }
+      } catch (err) {
+        if (track.sourceUrl) {
+          showToast(`${err.message || '直发失败'}，可点右侧图标前往频道原帖`);
+        } else {
+          showToast(err.message || '发送音频失败，请稍后重试');
+        }
+      } finally {
+        sendingTrackRef.current = '';
+        setSendingTrackId('');
+      }
+    },
+    [bootstrap?.config?.bot?.username, bootstrap?.config?.profile?.handle, showToast]
+  );
+
+  const player = useMusicPlayer(musicTracks, {
+    onToast: showToast,
+    onFallbackDm: sendTrackToDm,
+  });
 
   useEffect(() => {
     document.documentElement.setAttribute('data-palette', activeThemePreset);
@@ -450,13 +554,37 @@ export default function App() {
     activeTab && orderedNavItems.some((item) => item.id === activeTab) ? activeTab : defaultTab;
   const switchTab = (nextTab) => {
     if (nextTab !== effectiveTab) {
+      setPetMigration((prev) => ({ fromTab: effectiveTab, seq: prev.seq + 1 }));
       window.scrollTo?.(0, 0);
     }
     setActiveTab(nextTab);
   };
 
+  const showRoamStrip =
+    effectiveTab !== 'profile' &&
+    activePetWidget !== 'off' &&
+    activePetTabs.includes(effectiveTab) &&
+    (activePetSpecies !== 'off' || (activePetWidget === 'auto' && (player.isPlaying || player.isLoading)));
+
+  const showTopMusicPill =
+    Boolean(player.currentTrack) &&
+    (player.isPlaying || player.isLoading) &&
+    effectiveTab !== 'profile' &&
+    !(showRoamStrip && activePetWidget === 'auto');
+
+  const petConfig = {
+    species: activePetSpecies,
+    widget: activePetWidget,
+    tabs: activePetTabs,
+    greeting: activePetGreeting,
+  };
+
   return (
-    <div className={`app-shell ${effectiveTab === 'visitors' ? 'tab-visitors-wide' : ''}`}>
+    <div
+      className={`app-shell ${effectiveTab === 'visitors' ? 'tab-visitors-wide' : ''} ${
+        effectiveTab === 'visitors' && showRoamStrip ? 'has-visitors-pet' : ''
+      }`}
+    >
       {toast && <div className="toast">{toast}</div>}
 
       {bootstrap?.isPreview && (
@@ -480,6 +608,24 @@ export default function App() {
         </div>
 
         <div className="top-actions">
+          {showTopMusicPill && (
+            <button
+              type="button"
+              className="top-music-pill"
+              title={`正在播放：${player.currentTrack.title}（点击暂停/继续）`}
+              onClick={() => player.toggleTrack(player.currentTrack)}
+            >
+              <Music2 size={12} className="top-music-note" />
+              <span className="top-music-title">{player.currentTrack.title}</span>
+              {player.isLoading ? (
+                <RefreshCw size={12} className="spin" />
+              ) : player.isPlaying ? (
+                <Pause size={12} />
+              ) : (
+                <Play size={12} />
+              )}
+            </button>
+          )}
           <DayNightSlider
             value={daylightPos}
             isAuto={daylightPref.auto}
@@ -527,6 +673,12 @@ export default function App() {
             }
             onCheckin={handleCheckin}
             checkinLoading={checkinLoading}
+            daylightPos={daylightPos}
+            petConfig={petConfig}
+            petMigration={petMigration}
+            player={player}
+            onSendTrackDm={sendTrackToDm}
+            sendingTrackId={sendingTrackId}
             onToast={showToast}
           />
         )}
@@ -601,6 +753,22 @@ export default function App() {
           <LeaderboardTab
             currencyName={bootstrap?.config?.community?.currencyName || '积分'}
             onToast={showToast}
+          />
+        )}
+
+        {showRoamStrip && (
+          <PetTurntableCard
+            variant="strip"
+            tabId={effectiveTab}
+            arrivedFromTab={petMigration.fromTab}
+            arrivalSeq={petMigration.seq}
+            daylightPos={daylightPos}
+            petSpecies={activePetSpecies}
+            petWidget={activePetWidget}
+            petGreeting={activePetGreeting}
+            player={player}
+            onSendTrackDm={sendTrackToDm}
+            sendingTrackId={sendingTrackId}
           />
         )}
       </main>

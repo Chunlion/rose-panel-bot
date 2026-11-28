@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useRef, useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import {
   Award,
   Check,
@@ -13,12 +13,16 @@ import {
   Link2,
   MessageCircle,
   Music2,
+  Pause,
+  Play,
   RefreshCw,
+  Send,
   Share2,
   Sparkles,
   X,
 } from 'lucide-react';
 import { Avatar, StubEmblem, TicketEmblem } from './Emblems.jsx';
+import PetTurntableCard from './PetTurntableCard.jsx';
 import { apiRequest } from '../lib/api.js';
 import { BRAND_SIGNATURE } from '../lib/brand.js';
 import {
@@ -59,6 +63,12 @@ export default function TicketTab({
   onStatusUpdated,
   onCheckin,
   checkinLoading,
+  daylightPos = 1,
+  petConfig = null,
+  petMigration = null,
+  player = null,
+  onSendTrackDm = null,
+  sendingTrackId = '',
   onToast,
 }) {
   const [showLevels, setShowLevels] = useState(false);
@@ -115,8 +125,6 @@ export default function TicketTab({
   };
 
   const [openingPm, setOpeningPm] = useState(false);
-  const [playingTrackId, setPlayingTrackId] = useState('');
-  const playingTrackRef = useRef('');
   const [musicExpanded, setMusicExpanded] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [posterLoading, setPosterLoading] = useState(false);
@@ -281,66 +289,29 @@ export default function TicketTab({
     musicConfig.enabled !== false && Array.isArray(musicConfig.tracks) ? musicConfig.tracks : [];
   const visibleMusicTracks = musicExpanded ? musicTracks : musicTracks.slice(0, 3);
 
-  const handlePlayTrack = async (track) => {
-    if (!track?.id || playingTrackRef.current) return;
-    playingTrackRef.current = track.id;
-    haptic('medium');
-    const rawBot = String(bot?.username || '').replace(/^@/, '').trim();
-    const cleanHandle = String(profile.handle || '').replace(/^@/, '').trim();
-    const uname =
-      rawBot || (cleanHandle && cleanHandle !== 'your_bot' && /bot$/i.test(cleanHandle) ? cleanHandle : '');
-    const songDeepLink = uname ? `https://t.me/${uname}?start=song_${encodeURIComponent(track.id)}` : '';
+  const showProfilePetCard =
+    petConfig &&
+    petConfig.widget !== 'off' &&
+    Array.isArray(petConfig.tabs) &&
+    petConfig.tabs.includes('profile') &&
+    (petConfig.species !== 'off' || (petConfig.widget === 'auto' && musicTracks.length > 0));
 
-    if (!getTelegramInitData()) {
-      try {
-        if (songDeepLink) {
-          openExternalUrl(songDeepLink);
-        } else if (track.sourceUrl) {
-          openExternalUrl(track.sourceUrl);
-        } else {
-          onToast('请在 Telegram 内打开面板收听音频');
-        }
-      } finally {
-        playingTrackRef.current = '';
-      }
-      return;
-    }
-
-    try {
-      setPlayingTrackId(track.id);
-      const res = await apiRequest('/api/music/play', {
-        method: 'POST',
-        body: { id: track.id },
-      });
-      if (res?.delivered) {
-        haptic('success');
-        onToast(`🎵 已将「${track.title}」发到机器人私聊，请返回收听`);
-        return;
-      }
-      if (res?.needsDeepLink) {
-        const targetLink = res.deepLink || songDeepLink;
-        if (targetLink) {
-          openExternalUrl(targetLink);
-          closeMiniApp();
-          return;
-        }
-        if (res.sourceUrl || track.sourceUrl) {
-          openExternalUrl(res.sourceUrl || track.sourceUrl);
-          return;
-        }
-        onToast('请先在机器人私聊点「开始」后再试');
-      }
-    } catch (err) {
-      if (track.sourceUrl) {
-        onToast(`${err.message || '直发失败'}，可点右侧图标前往频道原帖`);
-      } else {
-        onToast(err.message || '发送音频失败，请稍后重试');
-      }
-    } finally {
-      playingTrackRef.current = '';
-      setPlayingTrackId('');
-    }
-  };
+  const renderProfilePetCard = () =>
+    showProfilePetCard ? (
+      <PetTurntableCard
+        variant="full"
+        tabId="profile"
+        arrivedFromTab={petMigration?.fromTab || ''}
+        arrivalSeq={petMigration?.seq || 0}
+        daylightPos={daylightPos}
+        petSpecies={petConfig.species}
+        petWidget={petConfig.widget}
+        petGreeting={petConfig.greeting}
+        player={player}
+        onSendTrackDm={onSendTrackDm}
+        sendingTrackId={sendingTrackId}
+      />
+    ) : null;
 
   const renderMusicCard = () => {
     if (musicTracks.length === 0) return null;
@@ -360,11 +331,15 @@ export default function TicketTab({
           {visibleMusicTracks.map((track, idx) => {
             const durText = formatTrackDuration(track.duration);
             const metaText = [track.performer, durText].filter(Boolean).join(' · ');
-            const isSending = playingTrackId === track.id;
+            const isSending = sendingTrackId === track.id;
+            const canStream = Boolean(track.streamUrl && player);
+            const isActiveTrack = Boolean(player && player.currentTrackId === track.id);
+            const isThisPlaying = isActiveTrack && player.isPlaying;
+            const isThisLoading = isActiveTrack && player.isLoading;
             return (
-              <div className="music-track-row" key={track.id}>
+              <div className={`music-track-row ${isThisPlaying ? 'is-playing' : ''}`} key={track.id}>
                 <span className="music-track-index" aria-hidden="true">
-                  {idx + 1}
+                  {isThisPlaying ? '♪' : idx + 1}
                 </span>
                 <div className="music-track-info">
                   <div className="music-track-title">{track.title}</div>
@@ -385,22 +360,58 @@ export default function TicketTab({
                       <ExternalLink size={13} />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="btn btn-soft btn-sm music-play-btn"
-                    disabled={Boolean(playingTrackId)}
-                    onClick={() => handlePlayTrack(track)}
-                  >
-                    {isSending ? (
-                      <>
-                        <RefreshCw size={12} className="spin" /> 发送中
-                      </>
-                    ) : (
-                      <>
-                        <Headphones size={12} /> 听这首
-                      </>
-                    )}
-                  </button>
+                  {canStream ? (
+                    <>
+                      <button
+                        type="button"
+                        className={`btn btn-sm music-play-btn ${isThisPlaying ? 'btn-primary' : 'btn-soft'}`}
+                        onClick={() => player.selectTrack(track)}
+                      >
+                        {isThisLoading ? (
+                          <>
+                            <RefreshCw size={12} className="spin" /> 缓冲
+                          </>
+                        ) : isThisPlaying ? (
+                          <>
+                            <Pause size={12} /> 暂停
+                          </>
+                        ) : (
+                          <>
+                            <Play size={12} /> 试听
+                          </>
+                        )}
+                      </button>
+                      {onSendTrackDm && (
+                        <button
+                          type="button"
+                          className="music-source-btn"
+                          title="发到机器人私聊（支持锁屏与原音质后台播放）"
+                          aria-label={`将 ${track.title} 发到私聊收听`}
+                          disabled={Boolean(sendingTrackId)}
+                          onClick={() => onSendTrackDm(track)}
+                        >
+                          {isSending ? <RefreshCw size={12} className="spin" /> : <Send size={12} />}
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-soft btn-sm music-play-btn"
+                      disabled={Boolean(sendingTrackId)}
+                      onClick={() => onSendTrackDm?.(track)}
+                    >
+                      {isSending ? (
+                        <>
+                          <RefreshCw size={12} className="spin" /> 发送中
+                        </>
+                      ) : (
+                        <>
+                          <Headphones size={12} /> 听这首
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -1112,9 +1123,10 @@ export default function TicketTab({
 
         {renderMusicCard()}
           </div>
-          {isAdmin && (
+          {(isAdmin || showProfilePetCard) && (
             <div className="ticket-col-admin">
               {renderAdminStatusStrip()}
+              {renderProfilePetCard()}
             </div>
           )}
         </div>
@@ -1342,10 +1354,11 @@ export default function TicketTab({
         </div>
       )}
 
-      {/* Admin-only single-line protection / pending-review status strip */}
-      {isAdmin && (
+      {/* Admin-only single-line protection / pending-review status strip + Pet / Turntable companion */}
+      {(isAdmin || showProfilePetCard) && (
         <div className="ticket-col-admin">
           {renderAdminStatusStrip()}
+          {renderProfilePetCard()}
         </div>
       )}
       </div>

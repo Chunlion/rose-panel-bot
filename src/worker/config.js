@@ -9,6 +9,18 @@ import {
   normalizeThemePreset,
 } from '../../web/src/lib/themes.js';
 import {
+  DEFAULT_PET_SPECIES,
+  DEFAULT_PET_TABS,
+  DEFAULT_PET_WIDGET,
+  PET_SPECIES_IDS,
+  PET_TAB_IDS,
+  PET_WIDGET_IDS,
+  normalizePetGreeting,
+  normalizePetSpecies,
+  normalizePetTabs,
+  normalizePetWidget,
+} from '../../web/src/lib/pets.js';
+import {
   STATUS_STICKER_IDS,
   STATUS_TONES,
   normalizeStatusSticker,
@@ -26,13 +38,23 @@ import {
 
 export {
   DEFAULT_DOCK_STYLE,
+  DEFAULT_PET_SPECIES,
+  DEFAULT_PET_TABS,
+  DEFAULT_PET_WIDGET,
   DEFAULT_THEME_PRESET,
   DOCK_STYLE_IDS,
   MAX_MUSIC_TRACKS,
+  PET_SPECIES_IDS,
+  PET_TAB_IDS,
+  PET_WIDGET_IDS,
   STATUS_STICKER_IDS,
   STATUS_TONES,
   THEME_PRESET_IDS,
   normalizeDockStyle,
+  normalizePetGreeting,
+  normalizePetSpecies,
+  normalizePetTabs,
+  normalizePetWidget,
   normalizeStatusSticker,
   normalizeStatusTone,
   normalizeThemePreset,
@@ -256,6 +278,10 @@ export const DEFAULT_CONFIG = {
     navOrder: [...DEFAULT_NAV_ORDER],
     themePreset: DEFAULT_THEME_PRESET, // rose | ocean | matcha | lavender | mono
     dockStyle: DEFAULT_DOCK_STYLE, // solid | glass
+    petSpecies: DEFAULT_PET_SPECIES, // bunny | cat | shiba | ghost | off
+    petWidget: DEFAULT_PET_WIDGET, // auto | pet | off
+    petTabs: [...DEFAULT_PET_TABS], // profile | sites | probe | visitors
+    petGreeting: '',
   },
 };
 
@@ -568,6 +594,10 @@ export function mergeConfig(base, override) {
       navOrder: normalizeNavOrder(cloned.ui?.navOrder),
       themePreset: normalizeThemePreset(cloned.ui?.themePreset),
       dockStyle: normalizeDockStyle(cloned.ui?.dockStyle),
+      petSpecies: normalizePetSpecies(cloned.ui?.petSpecies),
+      petWidget: normalizePetWidget(cloned.ui?.petWidget),
+      petTabs: normalizePetTabs(cloned.ui?.petTabs),
+      petGreeting: normalizePetGreeting(cloned.ui?.petGreeting),
     };
     cloned.siteOrigin = String(cloned.siteOrigin || '').trim();
     return cloned;
@@ -665,6 +695,10 @@ export function mergeConfig(base, override) {
       navOrder: normalizeNavOrder(override.ui?.navOrder ?? base.ui?.navOrder),
       themePreset: normalizeThemePreset(override.ui?.themePreset ?? base.ui?.themePreset),
       dockStyle: normalizeDockStyle(override.ui?.dockStyle ?? base.ui?.dockStyle),
+      petSpecies: normalizePetSpecies(override.ui?.petSpecies ?? base.ui?.petSpecies),
+      petWidget: normalizePetWidget(override.ui?.petWidget ?? base.ui?.petWidget),
+      petTabs: normalizePetTabs(override.ui?.petTabs ?? base.ui?.petTabs),
+      petGreeting: normalizePetGreeting(override.ui?.petGreeting ?? base.ui?.petGreeting),
     },
     botUsername: String(override.botUsername ?? base.botUsername ?? '')
       .trim()
@@ -883,6 +917,10 @@ export async function savePanelConfig(env, nextConfig) {
       navOrder: normalizeNavOrder(merged.ui?.navOrder),
       themePreset: normalizeThemePreset(merged.ui?.themePreset),
       dockStyle: normalizeDockStyle(merged.ui?.dockStyle),
+      petSpecies: normalizePetSpecies(merged.ui?.petSpecies),
+      petWidget: normalizePetWidget(merged.ui?.petWidget),
+      petTabs: normalizePetTabs(merged.ui?.petTabs),
+      petGreeting: normalizePetGreeting(merged.ui?.petGreeting),
     };
 
     if (env?.DB && tracksModified) {
@@ -1108,6 +1146,10 @@ export function sanitizePublicConfig(config, env, isAdmin = false, requestOrigin
       navOrder: normalizeNavOrder(config.ui?.navOrder),
       themePreset: normalizeThemePreset(config.ui?.themePreset),
       dockStyle: normalizeDockStyle(config.ui?.dockStyle),
+      petSpecies: normalizePetSpecies(config.ui?.petSpecies),
+      petWidget: normalizePetWidget(config.ui?.petWidget),
+      petTabs: normalizePetTabs(config.ui?.petTabs),
+      petGreeting: normalizePetGreeting(config.ui?.petGreeting),
     },
     music: publicMusic,
     shareUrl: resolveShareUrl(config, env, requestOrigin),
