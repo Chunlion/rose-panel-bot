@@ -5,7 +5,7 @@
 **免建群即可收發私訊、在面板裡直接聊天傳圖的防廣告 Telegram 機器人。**  
 支援手機 / 摺疊螢幕 / iPad / 桌面全端雙欄 · 0.2 秒啟動個人面板 · Cloudflare Workers 免費部署。
 
-✨ **v2.3.1 內聯驗證原子防併發與防刷爆免費 KV · 本機免 Key 曲線缺口驗證 · 摺疊螢幕 / iPad 原生雙欄 · 5 套低飽和瓷感主題**
+✨ **v2.4.0 面板中英雙語介面 · iOS / Android 窄螢幕適配加固 · 本機免 Key 曲線缺口驗證 · 摺疊螢幕 / iPad 原生雙欄**
 
 [![最新版本](https://img.shields.io/github/v/release/mango0114/rose-panel-bot?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=A32952)](https://github.com/mango0114/rose-panel-bot/releases/latest)
 [![Stars](https://img.shields.io/github/stars/mango0114/rose-panel-bot?label=Stars&logo=github&logoColor=white&labelColor=2E3136&color=E56B92)](https://github.com/mango0114/rose-panel-bot/stargazers)
@@ -31,12 +31,12 @@
 ---
 
 <a id="whats-new"></a>
-## <img src="docs/assets/stickers/sparkle.webp" width="22" height="22" align="absmiddle" /> v2.3.1 最近更新
+## <img src="docs/assets/stickers/sparkle.webp" width="22" height="22" align="absmiddle" /> v2.4.0 最近更新
 
-- **內聯驗證防併發 & 代理權限加固**：為 Emoji / 常識題 / 貼圖題庫回調接入步驟鎖與原子計數，阻斷併發掃格和雙擊重複投遞；收緊 `/api/sticker` 與 `/api/avatar` 存取範圍，避免私密照片或站長真實頭像外洩。
-- **防刷爆免費 KV 寫入額度**：重複屏蔽詞刷屏在冷卻視窗內至多寫入 1 次 KV，綁定 D1 後攔截統計全走 D1 原子計數；修復話題群不引用 `/del` 失效與群聊 `@otherbot` 誤答。
+- **全面板中英雙語介面**：涵蓋名片/票根、小站、探針、訪客管理、榜單、設定抽屜、彈窗與分享海報；在「⚙️ 設定 → 名片與外觀」頂部支援 **自動跟隨 Telegram/系統 / 简体中文 / English** 三檔切換並即時預覽，頂欄新增 `EN / 中` 快捷按鈕供訪客隨時本機切換；未修改的內建預設文案自動雙語化，站長自訂文案原樣保留。
+- **iOS / Android 窄螢幕（360px）排版適配加固**：針對安卓小螢幕與 iPhone SE 補齊英文防擠爆與截斷保護（頂欄音樂膠囊自動收縮、4 欄成就徽章與待辦統計格零溢位），首幀同步寫入 `data-lang` 防閃爍。
+- **內聯驗證防併發 & 防刷爆免費 KV（v2.3.1）**：Emoji / 常識題 / 貼圖題庫回調接入原子步驟鎖與計數，重複屏蔽詞刷屏冷卻去重 + D1 原子計數，收緊 `/api/sticker` 與 `/api/avatar` 權限。
 - **本機免 Key 曲線缺口驗證（v2.3.0）**：Workers 本機生成多折缺口曲線 PNG（座標不下發前端、觸控自動上浮避開拇指），未配 CF Turnstile 金鑰時高危廣告也會自動升級至此驗證。
-- **體驗細節修復**：探針逾時改為重試卡片不再誤顯未設定；補齊直聊發送佇列逾時、全域防白屏 `ErrorBoundary`、桌面端海報下載與離屏 `.tgs` 動圖自動暫停。
 
 > 更早版本與完整紀錄見 [更新日誌 (CHANGELOG.md)](CHANGELOG.md)。
 

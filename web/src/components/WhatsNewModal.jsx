@@ -20,6 +20,30 @@ const TAG_EN = {
 
 export const RECENT_RELEASES = [
   {
+    version: '2.4.0',
+    url: 'https://github.com/mango0114/rose-panel-bot/releases/tag/v2.4.0',
+    items: [
+      {
+        tag: '新增',
+        tone: 'new',
+        text: '全面板中英双语界面：设置页顶部可选「跟随 Telegram/系统」「简体中文」或「English」（点击即实时预览），顶栏新增 EN / 中 快捷按钮，访客可随时本地切换且零重复请求',
+        textEn: 'Full Chinese / English bilingual Mini App UI: choose Auto (Telegram/System), Simplified Chinese, or English in Settings with live preview, plus a top-bar EN / 中 instant toggle.',
+      },
+      {
+        tag: '新增',
+        tone: 'new',
+        text: '默认文案智能双语：未修改的内置默认值（状态文案、来信礼仪、最近在听、等级/徽章与默认站点）在英文模式下自动切换，站长自定义内容原样保留',
+        textEn: 'Smart default localization: unmodified built-in defaults (status, etiquette, playlist title, levels, badges & starter sites) switch to English automatically while keeping your custom text untouched.',
+      },
+      {
+        tag: '改进',
+        tone: 'imp',
+        text: '针对 360px 小屏手机补齐英文防挤爆与防截断样式（顶栏音乐胶囊自动收缩、4 列徽章与待办统计卡零溢出），并支持首帧同步应用 data-lang',
+        textEn: 'Added 360px narrow-screen overflow safeguards for English labels (auto-compact top music pill, 4-column badges & stat cards) with zero-flash first-paint language sync.',
+      },
+    ],
+  },
+  {
     version: '2.3.1',
     url: 'https://github.com/mango0114/rose-panel-bot/releases/tag/v2.3.1',
     items: [
@@ -437,7 +461,7 @@ export function StarSupportBanner({ onDismiss = null, style = undefined }) {
 }
 
 export default function WhatsNewModal({
-  appVersion = '2.3.1',
+  appVersion = '2.4.0',
   previousVersion = '',
   mode = 'auto',
   onClose,

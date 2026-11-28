@@ -5,7 +5,7 @@
 **Zero-group anti-spam Telegram PM bot where you chat, view stickers, and send photos right inside a 0.2s personal panel.**  
 Responsive dual-column layout across phones, foldables, iPad, and desktop — hosted free on Cloudflare Workers.
 
-✨ **v2.3.1 Atomic Inline CAPTCHA Locks & KV Flood Protection · Zero-Key Curve-Drag Verification · Foldable / iPad Dual-Column · 5 Porcelain Themes**
+✨ **v2.4.0 Bilingual Chinese / English UI · iOS / Android Narrow-Screen Polish · Zero-Key Curve-Drag Verification · Foldable / iPad Dual-Column**
 
 [![Latest Release](https://img.shields.io/github/v/release/mango0114/rose-panel-bot?label=Release&logo=github&logoColor=white&labelColor=2E3136&color=A32952)](https://github.com/mango0114/rose-panel-bot/releases/latest)
 [![Stars](https://img.shields.io/github/stars/mango0114/rose-panel-bot?label=Stars&logo=github&logoColor=white&labelColor=2E3136&color=E56B92)](https://github.com/mango0114/rose-panel-bot/stargazers)
@@ -26,17 +26,17 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 </div>
 
 > [!TIP]
-> **Always click `Fork` at the top right before importing into Cloudflare Workers**: only Fork-based deployments support 1-click in-panel Fork sync updates inside **⚙️ Settings → 版本更新** (100% KV / D1 data preserved).
+> **Always click `Fork` at the top right before importing into Cloudflare Workers**: only Fork-based deployments support 1-click in-panel Fork sync updates inside **⚙️ Settings → Updates** (100% KV / D1 data preserved).
 
 ---
 
 <a id="whats-new"></a>
-## <img src="docs/assets/stickers/sparkle.webp" width="22" height="22" align="absmiddle" /> What's New in v2.3.1
+## <img src="docs/assets/stickers/sparkle.webp" width="22" height="22" align="absmiddle" /> What's New in v2.4.0
 
-- **Atomic Inline CAPTCHA Locks & Proxy Hardening**: Added step-nonce validation and atomic per-step/completion locks to inline Emoji, Quiz, and Sticker Quiz callbacks to stop concurrent button-blast bypasses and double-tap duplicate delivery; restricted `/api/sticker` and `/api/avatar` to configured stickers, signed previews, and known profiles.
-- **Free-Tier KV Write Flood Protection**: Repeated blocked-keyword spam writes at most once per cooldown window in KV, while D1 deployments store blocked-spam counters atomically in D1 with zero KV writes; fixed unquoted `/del` in Forum Topics and cached `config.botUsername` filtering for group `@otherbot` commands.
-- **Self-Hosted Zero-Key Curve-Drag Verification (v2.3.0)**: Workers-rendered multi-bend broken-curve PNG challenge with server-only target coordinates and touch thumb-lift — automatically escalates high-risk spam even without Cloudflare Turnstile keys.
-- **UI & Resilience Fixes**: Added retry error card on probe failures (no more false "unconfigured" state), send-queue timeouts in direct chat, root `ErrorBoundary`, desktop Telegram poster download support, and off-screen `.tgs` Lottie auto-pause.
+- **Full Bilingual Chinese / English Mini App UI**: Covers Card/Pass, Sites, Probe, Visitors, Leaderboard, Settings, Modals, Share Poster, and 0ms Splash. Pick **Auto (Telegram / System)**, **简体中文**, or **English** at the top of Settings with live preview, while visitors can switch locally anytime via the top-bar `EN / 中` button; unmodified built-in defaults auto-translate while custom owner copy stays untouched.
+- **iOS & Android Narrow-Screen (360px) Polish**: Added overflow/truncation guards across the top bar, compact music pill, 4-column badge wall, and admin stat cards for compact Android & iOS viewports, plus synchronous first-paint `data-lang` initialization.
+- **Atomic Inline CAPTCHA Locks & KV Flood Protection (v2.3.1)**: Step-nonce locks on inline verification callbacks, cooldown deduplication + atomic D1 counters for blocked-keyword floods, and tightened `/api/sticker` & `/api/avatar` auth.
+- **Self-Hosted Zero-Key Curve-Drag Verification (v2.3.0)**: Workers-rendered broken-curve PNG challenge with server-only target coordinates and touch thumb-lift — auto-escalates high-risk spam even without Cloudflare Turnstile keys.
 
 > See [CHANGELOG.md](CHANGELOG.md) for earlier releases.
 
