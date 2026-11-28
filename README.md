@@ -21,13 +21,36 @@
   <a href="#sponsor">🧧 赞助支持</a>
 </p>
 
-<sub><b>免建群即可收发私信、在面板里直接聊天发图的防广告 Telegram 机器人</b> — 接入 Cloudflare D1 面板聊天提速 400%+ 并支持全历史翻页搜索 · 面板内看记录/发图/贴纸与撤回 · 表情回应双向同步 · 访客「待回复」与一键场景状态（12 张内置动图）· 五层防护 + 4 种人机验证 · 附带 <b>0.2 秒启动个人面板</b>（5 套主题与玻璃底栏 / 零指令转发音频歌单 / 名片分享海报 / 多协议探针与掉线告警 / 网站书签 / 像素昼夜滑块），Cloudflare Workers 免费部署</sub>
+<sub><b>免建群即可收发私信、在面板里直接聊天发图的防广告 Telegram 机器人</b> — 原生适配 <b>iPhone Duo 折叠屏 / iPad / 桌面宽屏双栏</b> · 接入 Cloudflare D1 面板聊天提速 400%+ 并支持全历史翻页搜索 · 站内迷你黑胶留声机（超 20MB 无损自动分流私聊）与可选像素小宠物 · 高定矢量珐琅成就墙 · 液态磨砂玻璃底栏 · 五层防护 + 4 种人机验证 · 附带 <b>0.2 秒启动个人面板</b>（5 套主题 / 像素无级昼夜滑块 / 多协议探针与掉线告警 / 双层小站），Cloudflare Workers 免费部署</sub>
 
 </div>
 
 > - **🔄 部署前必看（Fork 才能一键同步更新）**：**强烈建议先点击右上角 `Fork` 仓库，再导入 Cloudflare Workers 部署**——只有通过 Fork 部署，后续才能在 TG 面板里**一键同步更新**（KV 数据 100% 保留）；「检查新版本」所有部署方式均可用，但直接复制的独立仓库没有 GitHub `Sync fork`，需按教程 FAQ 手动合并上游。
 > - **🔒 零数据收集承诺**：不经过作者或任何第三方中转，所有 Token、配置、小站与访客记录 **100% 保存在你自己的 Cloudflare Workers + KV / D1**，代码全开源可审计（仅在开启对应功能时请求公开只读 CAS、CF Turnstile 或 GitHub 公开 Release 接口）。
 > - **🧭 快速上手**：[🎒 1 分钟备齐 4 样 & 极简部署](#deploy) · [🐣 零基础保姆教程](docs/SETUP_GUIDE.md) · [⚡ 老手速通](docs/SETUP_GUIDE.md#-老手速通通道已有-bot-token--cloudflare) · [🔄 老用户升级](#upgrade)
+
+---
+
+## <img src="docs/assets/stickers/sparkle.webp" width="24" height="24" align="absmiddle" /> iPhone Duo 折叠屏 & 大屏原生双栏适配（v2.2.0 实机直出）
+
+针对 **iPhone Duo 展开内屏**（同步受益 iPad 与桌面宽屏）深度重构了响应式布局：告别 520px 居中窄栏两侧大留白，自动避让系统控制条与安全区，展开/折叠态实时无感切换。
+
+<div align="center">
+  <img src="docs/assets/duo/duo-before-after.webp" alt="RosePanel iPhone Duo 折叠屏适配前后对比：520px 居中窄栏到满屏双栏名片、黑胶留声机与液态玻璃底栏" width="98%" />
+  <br /><br />
+  <img src="docs/assets/duo/duo-day-dusk-night.webp" alt="iPhone Duo 无级昼夜调光（白天/黄昏/深夜）、跨页不断播听歌与可选像素小宠物" width="98%" />
+  <br /><br />
+  <img src="docs/assets/duo/duo-productivity.webp" alt="iPhone Duo 访客 Split View 双栏实时聊过与双列多线路节点探针" width="98%" />
+  <br /><br />
+  <img src="docs/assets/duo/duo-settings-grid.webp" alt="iPhone Duo iPadOS 侧边栏可视化设置：5 套配色、留声机与小宠物开关、表情包猜题库与五层防广告护盾" width="98%" />
+  <br /><br />
+  <img src="docs/assets/duo/duo-details.webp" alt="一键场景状态内置动图与 Cloudflare D1 数据存储及 Fork 一键同步" width="98%" />
+</div>
+
+- **宽屏分栏效率翻倍**：名片页左右双栏排布（左栏名片 + 站长待办 + 迷你黑胶留声机，右栏社交 + 歌单 + 来信礼仪）；访客页升级为 **Split View 左右分栏**（左选访客、右看资料与实时聊过）；小站与节点探针自动展开双列网格；设置抽屉切换为 iPadOS 风格侧边栏 + 吸底保存栏。
+- **站内迷你黑胶留声机 & 超 20MB 无损自动分流**：通过签名流式代理支持 Range 拖动与跨页不断播（切去访客/探针页时顶栏亮起紧凑播放胶囊）；自动探测 Telegram Bot API 20MB 上限与浏览器解码能力，超 20MB 无损曲目自动转为 **「🎧 私聊听」** 直发机器人原音质；可在「设置」独立开关。
+- **可选像素小宠物（默认关闭）+ 1Hz 进度隔离降温**：4 款像素小宠物（玫瑰小兔 / 奶橘小猫 / 元气小柴 / 星光小灵）收进设置按需开启，支持自定义允许出没的页面并跨页溜达进场；播放进度剥离出顶层状态、无级昼夜滑块接入 rAF 节流，低端机与大屏边听歌边调光依然流畅不发烫。
+- **液态磨砂玻璃底栏 & 高定矢量珐琅成就墙**：重绘液态玻璃底栏内部棱镜折射层（空白页面底色下依然通透）；群签到成就墙升级为 8 枚主题自适应纯矢量珐琅徽章 + 实时进度条 + 独立隐藏开关。
 
 ---
 

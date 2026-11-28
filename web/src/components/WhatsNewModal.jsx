@@ -11,6 +11,32 @@ export const SEEN_VERSION_STORAGE_KEY = 'rose_seen_version';
 
 export const RECENT_RELEASES = [
   {
+    version: '2.2.0',
+    url: 'https://github.com/mango0114/rose-panel-bot/releases/tag/v2.2.0',
+    items: [
+      {
+        tag: '新增',
+        tone: 'new',
+        text: 'iPhone Duo 折叠屏 & iPad / 桌面宽屏双栏适配：告别居中窄栏两侧留白，名片/小站/探针自动双列展开，访客页升级为左右分栏 Split View，设置抽屉切为侧边栏布局',
+      },
+      {
+        tag: '新增',
+        tone: 'new',
+        text: '站内迷你黑胶留声机（可独立开关）：支持 ≤20MB 歌单站内直接试听与跨页不断播，自动探测超 20MB 无损曲目并转为「私聊听」直发原音质',
+      },
+      {
+        tag: '新增',
+        tone: 'new',
+        text: '设置页新增 4 款可选像素小宠物（默认关闭，支持多选跨页溜达页面）；群签到成就墙升级为 8 枚主题自适应矢量珐琅徽章 + 实时进度条 + 隐藏开关',
+      },
+      {
+        tag: '改进',
+        tone: 'imp',
+        text: '播放进度 1Hz 局部订阅隔离 + 昼夜滑块 rAF 节流彻底消除边听歌边调光发烫卡顿；液态磨砂玻璃底栏新增内部棱镜折射，空白背景亦通透',
+      },
+    ],
+  },
+  {
     version: '2.1.2',
     url: 'https://github.com/mango0114/rose-panel-bot/releases/tag/v2.1.2',
     items: [

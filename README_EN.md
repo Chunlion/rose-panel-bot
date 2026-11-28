@@ -21,13 +21,36 @@
   <a href="#sponsor">🧧 Sponsors</a>
 </p>
 
-<sub><b>Zero-group Anti-Spam Telegram PM Bot where you chat, view stickers & send photos right inside the panel</b> — +400% Faster In-Panel Chat Sync + Full-History Pagination & Search on Cloudflare D1 · Awaiting-Reply Tracking & 1-Tap Scene Statuses (12 Built-in Animated Stickers) · Bidirectional Emoji Reaction Sync · 5-Layer Shield + 4 Verification Modes · Includes a <b>0.2-Second Personal Panel</b> (5 Themes & Glass Dock / Zero-Command Forwarded Audio Playlist / Shareable QR Poster / Multi-Protocol Probe with Alerts / Site Bookmarks / Pixel Day-Night Slider) on Cloudflare Workers Free Tier</sub>
+<sub><b>Zero-group Anti-Spam Telegram PM Bot where you chat, view stickers & send photos right inside the panel</b> — Native <b>iPhone Duo Foldable / iPad / Desktop Split-View</b> Layout · +400% Faster In-Panel Chat Sync + Full-History Pagination & Search on Cloudflare D1 · In-Panel Mini Vinyl Turntable (Auto >20MB Lossless DM Routing) & Optional Pixel Pets · Bespoke Vector Enamel Badges · Liquid-Glass Dock · 5-Layer Shield + 4 Verification Modes · <b>0.2-Second Personal Panel</b> on Cloudflare Workers Free Tier</sub>
 
 </div>
 
 > - **🔄 Fork First for 1-Click Updates (Important)**: **Always click `Fork` at the top right before importing into Cloudflare Workers** — only Fork-based deployments support **1-click in-panel Fork sync updates** (100% KV data preserved). Release checks work for every deployment, but standalone copies have no GitHub `Sync fork` and must merge upstream manually (see the guide's FAQ).
 > - **🔒 Zero Data Collection Promise**: Zero third-party relays — your Bot Token, config, sites, and visitor archive live **100% inside your own Cloudflare Workers & KV / D1** (external calls occur only when enabled for read-only CAS, CF Turnstile, or public GitHub Release checks).
 > - **🧭 Quick Links**: [🎒 4 Things Ready in 1 Min & Fast Deploy](#deploy) · [🔄 Safe Upgrade Guide](#upgrade) · [🐣 Beginner Guide (ZH)](docs/SETUP_GUIDE.md)
+
+---
+
+## <img src="docs/assets/stickers/sparkle.webp" width="24" height="24" align="absmiddle" /> Native iPhone Duo Foldable & Wide-Screen Showcase (v2.2.0 Real-Device Captures)
+
+Built for **iPhone Duo's unfolded inner canvas** (and equally crisp on iPad & desktop): eliminates side letterboxing with a full-bleed responsive multi-column layout that live-adapts on fold/unfold while respecting system safe areas.
+
+<div align="center">
+  <img src="docs/assets/duo/duo-before-after.webp" alt="iPhone Duo Before vs After responsive adaptation: narrow centered column upgraded to full-width dual-column card with mini vinyl turntable and liquid-glass dock" width="98%" />
+  <br /><br />
+  <img src="docs/assets/duo/duo-day-dusk-night.webp" alt="Stepless Day / Dusk / Night dimming, persistent in-panel music playback, and optional cross-tab pixel pet on iPhone Duo" width="98%" />
+  <br /><br />
+  <img src="docs/assets/duo/duo-productivity.webp" alt="iPhone Duo Visitors Split View live chat alongside 2-column multi-line server probe metrics" width="98%" />
+  <br /><br />
+  <img src="docs/assets/duo/duo-settings-grid.webp" alt="iPadOS-style sidebar Settings on iPhone Duo: 5 theme palettes, independent turntable & pet switches, sticker quiz bank, and 5-layer anti-spam shield" width="98%" />
+  <br /><br />
+  <img src="docs/assets/duo/duo-details.webp" alt="1-tap scene status presets with animated stickers and Cloudflare D1 storage management" width="98%" />
+</div>
+
+- **Full-Width Multi-Column Layouts**: Dual-column Personal Card (profile + admin strip + Mini Vinyl Turntable left; socials + playlist + etiquette right), **Master-Detail Split View** in Visitors (browse list on the left while chatting live on the right), 2-column Sites & Probe grids, and iPadOS-style sidebar Settings.
+- **In-Panel Mini Vinyl Turntable & Smart >20MB Lossless Routing**: Streams owner-forwarded Telegram audio via HMAC-signed Range (`206`) proxy across tabs (compact top-bar pill when browsing other tabs). Lightweight session-cached `HEAD` probing automatically routes >20MB lossless tracks or unsupported codecs straight to zero-egress Bot DM (`sendAudio`). Independently toggleable in Settings.
+- **Optional Pixel Pets (Off by Default) + Thermal-Free 1Hz Progress Isolation**: 4 selectable pixel companions (Rose Bunny, Orange Cat, Shiba, Starlight Spirit) with customizable allowed roaming tabs — disabled by default for maximum smoothness on older devices; 1Hz isolated audio progress subscriptions + rAF-coalesced daylight scrubbing keep playback + theme dimming cool and stutter-free.
+- **Refined Liquid-Glass Dock & Bespoke Vector Enamel Badges**: Internal prism refraction keeps the frosted-glass dock luminous even over blank wide-screen canvases; optional Group Check-in Achievement Wall upgraded to 8 zero-power theme-adaptive SVG enamel medallions with live progress bars and a dedicated hide switch.
 
 ---
 
