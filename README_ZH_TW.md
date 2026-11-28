@@ -211,14 +211,14 @@ RosePanel Bot **免費、開源、零資料收集**。<br />
 
 <p>
   <a href="https://afdian.com/a/rose99"><img src="https://img.shields.io/badge/%E6%84%9B%E7%99%BC%E9%9B%BB-%E8%AB%8B%E4%BD%9C%E8%80%85%E5%90%83%E9%A1%86%E7%B3%96-6759A8?style=for-the-badge&logo=buymeacoffee&logoColor=white&labelColor=2E3136" alt="愛發電贊助" /></a>
-  <img src="https://img.shields.io/badge/USDT-Polygon%20(USDT0)-2D8A68?style=for-the-badge&logo=tether&logoColor=white&labelColor=2E3136" alt="USDT Polygon" />
+  <img src="https://img.shields.io/badge/USDT-BEP20-2D8A68?style=for-the-badge&logo=tether&logoColor=white&labelColor=2E3136" alt="USDT BEP20" />
 </p>
 
-| 愛發電（微信 / 支付寶） | USDT（Polygon / USDT0） | 支付寶口令紅包（零手續費） |
+| 愛發電（微信 / 支付寶） | USDT（BNB Smart Chain / BEP20） | 支付寶口令紅包（零手續費） |
 | :---: | :---: | :---: |
-| [**afdian.com/a/rose99**](https://afdian.com/a/rose99)<br /><sub>按月贊助或一次性支持<br />留言暱稱即可上贊助牆</sub> | <img src="docs/assets/usdt-polygon.png" width="160" alt="USDT Polygon 收款二維碼" /><br /><code>0x0c4200ca024ba6b5bcaa99b574d53ebe55d6e78f</code> | 私訊 [**@Rose202_bot**](https://t.me/Rose202_bot)<br /><sub>傳任意金額口令 + 暱稱留言<br />支援匿名，保護雙方隱私</sub> |
+| [**afdian.com/a/rose99**](https://afdian.com/a/rose99)<br /><sub>按月贊助或一次性支持<br />留言暱稱即可上贊助牆</sub> | <img src="docs/assets/usdt-bep20.png" width="160" alt="USDT BEP20 收款二維碼" /><br /><code>0x4e93f3cbdd3f36c9c1d78cf89aa9d0e065dd5e7d</code> | 私訊 [**@Rose202_bot**](https://t.me/Rose202_bot)<br /><sub>傳任意金額口令 + 暱稱留言<br />支援匿名，保護雙方隱私</sub> |
 
-<sub>轉帳 USDT 前請務必核對網路為 <b>Polygon（USDT0）</b>、地址完全一致（最小 0.01 USDT），其他網路或幣種轉入可能無法找回。<br />點一顆 ⭐ Star、分享給朋友或提交改進建議，同樣是莫大的支持。</sub>
+<sub>轉帳 USDT 前請務必核對網路為 <b>BEP20（BNB Smart Chain）</b>、地址完全一致，其他網路或幣種轉入可能無法找回。<br />點一顆 ⭐ Star、分享給朋友或提交改進建議，同樣是莫大的支持。</sub>
 
 </div>
 

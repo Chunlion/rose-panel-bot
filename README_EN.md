@@ -262,14 +262,14 @@ If it blocked Telegram spam for you or gave you a personal panel you enjoy, feel
 
 <p>
   <a href="https://afdian.com/a/rose99"><img src="https://img.shields.io/badge/Afdian-Sponsor%20Creator-6759A8?style=for-the-badge&logo=buymeacoffee&logoColor=white&labelColor=2E3136" alt="Sponsor on Afdian" /></a>
-  <img src="https://img.shields.io/badge/USDT-Polygon%20(USDT0)-2D8A68?style=for-the-badge&logo=tether&logoColor=white&labelColor=2E3136" alt="USDT Polygon" />
+  <img src="https://img.shields.io/badge/USDT-BEP20-2D8A68?style=for-the-badge&logo=tether&logoColor=white&labelColor=2E3136" alt="USDT BEP20" />
 </p>
 
-| Afdian (WeChat Pay / Alipay) | USDT (Polygon / USDT0) | Alipay Password Red Packet |
+| Afdian (WeChat Pay / Alipay) | USDT (BNB Smart Chain / BEP20) | Alipay Password Red Packet |
 | :---: | :---: | :---: |
-| [**afdian.com/a/rose99**](https://afdian.com/a/rose99)<br /><sub>Monthly or one-time support<br />Leave a nickname for the Sponsors Wall</sub> | <img src="docs/assets/usdt-polygon.png" width="160" alt="USDT Polygon QR Code" /><br /><code>0x0c4200ca024ba6b5bcaa99b574d53ebe55d6e78f</code> | Message [**@Rose202_bot**](https://t.me/Rose202_bot)<br /><sub>Send passcode + display name & note<br />Zero fee · Anonymous welcome</sub> |
+| [**afdian.com/a/rose99**](https://afdian.com/a/rose99)<br /><sub>Monthly or one-time support<br />Leave a nickname for the Sponsors Wall</sub> | <img src="docs/assets/usdt-bep20.png" width="160" alt="USDT BEP20 QR Code" /><br /><code>0x4e93f3cbdd3f36c9c1d78cf89aa9d0e065dd5e7d</code> | Message [**@Rose202_bot**](https://t.me/Rose202_bot)<br /><sub>Send passcode + display name & note<br />Zero fee · Anonymous welcome</sub> |
 
-<sub>Before sending USDT, verify the network is <b>Polygon (USDT0)</b> and the address matches exactly (min. 0.01 USDT); transfers on other networks may be unrecoverable.<br />Starring the repo, sharing it, or opening helpful issues is equally appreciated!</sub>
+<sub>Before sending USDT, verify the network is <b>BEP20 (BNB Smart Chain)</b> and the address matches exactly; transfers on other networks or assets may be unrecoverable.<br />Starring the repo, sharing it, or opening helpful issues is equally appreciated!</sub>
 
 </div>
 
