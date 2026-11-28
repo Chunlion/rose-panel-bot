@@ -11042,4 +11042,37 @@ describe('In-panel signed music streaming proxy & Pixel Pet UI config', () => {
       clearMusicFilePathCache();
     }
   });
+
+  it('computes per-badge progress metadata in getMemberTicket and persists community.showBadges toggle', async () => {
+    const kv = createMemoryKV();
+    const env = { TOPIC_MAP: kv, BOT_TOKEN: '123456:BADGE_TEST', ADMIN_IDS: '99999' };
+
+    const defaults = await loadPanelConfig(env);
+    expect(defaults.community.showBadges).toBe(true);
+    expect(sanitizePublicConfig(defaults, env, false).community.showBadges).toBe(true);
+
+    const hidden = await savePanelConfig(env, { community: { showBadges: false } });
+    expect(hidden.community.showBadges).toBe(false);
+    expect(sanitizePublicConfig(hidden, env, false).community.showBadges).toBe(false);
+
+    // Seed 1 check-in and verify progress fields on all 8 badges
+    const checkinRes = await performCheckin(
+      env,
+      { id: 77777, first_name: 'BadgeTester' },
+      defaults.community,
+      new Date('2026-11-28T06:00:00Z') // 14:00 UTC+8 (not early bird)
+    );
+    const badges = checkinRes.ticket.badges;
+    expect(badges).toHaveLength(8);
+    const first = badges.find((b) => b.id === 'first_checkin');
+    const s3 = badges.find((b) => b.id === 'streak_3');
+    const p500 = badges.find((b) => b.id === 'points_500');
+    const eb = badges.find((b) => b.id === 'early_bird');
+    expect(first).toMatchObject({ unlocked: true, current: 1, target: 1, progressPct: 100, progressText: '已点亮' });
+    expect(s3).toMatchObject({ unlocked: false, current: 1, target: 3, progressPct: 33, progressText: '1/3 天' });
+    expect(p500.target).toBe(500);
+    expect(p500.current).toBeGreaterThan(0);
+    expect(p500.progressText).toBe(`${p500.current}/500`);
+    expect(eb).toMatchObject({ unlocked: false, progressPct: 0, progressText: '05:00-08:30' });
+  });
 });

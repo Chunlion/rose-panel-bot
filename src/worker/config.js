@@ -229,6 +229,7 @@ export const DEFAULT_CONFIG = {
   },
   community: {
     enableCheckin: false, // 个人名片模式默认关闭；群社区部署时可一键开启
+    showBadges: true, // 是否在票根页展示成就徽章墙，可单独隐藏
     timezoneOffsetHours: 8, // UTC+8 Asia/Shanghai
     dailyMinPoints: 10,
     dailyMaxPoints: 25,
@@ -865,6 +866,7 @@ export async function savePanelConfig(env, nextConfig) {
     merged.probe.alerts = normalizeProbeAlerts(DEFAULT_PROBE_ALERTS, merged.probe.alerts);
     const rawSiteOrigin = String(merged.siteOrigin || '').trim().replace(/\/+$/, '');
     merged.siteOrigin = /^https:\/\/[^\s/]+$/i.test(rawSiteOrigin) ? rawSiteOrigin.slice(0, 200) : '';
+    merged.community.showBadges = merged.community.showBadges !== false;
     merged.community.dailyMinPoints = Math.min(Math.max(Number(merged.community.dailyMinPoints) || 10, 1), 1000);
     merged.community.dailyMaxPoints = Math.min(
       Math.max(Number(merged.community.dailyMaxPoints) || 25, merged.community.dailyMinPoints),
@@ -1120,6 +1122,7 @@ export function sanitizePublicConfig(config, env, isAdmin = false, requestOrigin
         },
     community: {
       enableCheckin: Boolean(config.community.enableCheckin),
+      showBadges: config.community?.showBadges !== false,
       currencyName: config.community.currencyName,
       groupTitle: config.community.groupTitle,
       dailyMinPoints: config.community.dailyMinPoints,

@@ -3602,7 +3602,28 @@ export default function SettingsDrawer({
               </div>
 
               {draft.community.enableCheckin && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
+                <>
+                  <div className="list-row" style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+                    <div className="row-main">
+                      <div className="row-title" style={{ fontSize: 13 }}>🏅 展示成就徽章墙</div>
+                      <div className="row-desc wrap">
+                        开启后以高定矢量珐琅徽章 + 实时解锁进度展示；觉得不需要可单独隐藏，不影响签到与积分
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={draft.community.showBadges !== false}
+                      className={`switch ${draft.community.showBadges !== false ? 'on' : ''}`}
+                      onClick={() =>
+                        updateField('community', 'showBadges', !(draft.community.showBadges !== false))
+                      }
+                    >
+                      <span className="switch-knob" />
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
                   <div className="field">
                     <label className="field-label">每日最低积分</label>
                     <input
@@ -3639,6 +3660,7 @@ export default function SettingsDrawer({
                     />
                   </div>
                 </div>
+                </>
               )}
             </div>
           </>

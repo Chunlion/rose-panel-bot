@@ -804,40 +804,154 @@ select {
   outline: 1.5px solid var(--accent);
 }
 
-/* Badge Grid */
+/* Badge Grid (Zero-power Vector Enamel Medallions + Live Progress) */
 .badge-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
 .badge-tile {
-  padding: 10px 6px;
+  padding: 10px 6px 8px;
   border-radius: 16px;
+  border: 1px solid transparent;
   background: var(--bg-subtle);
   text-align: center;
-  transition: transform 0.15s ease;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.badge-tile:active {
+  transform: scale(0.96);
 }
 
 .badge-tile.unlocked {
   background: var(--accent-soft);
+  border-color: var(--accent-line);
 }
 
 .badge-tile.locked {
-  opacity: 0.48;
-  filter: grayscale(0.8);
+  opacity: 0.78;
 }
 
-.badge-emoji {
-  font-size: 22px;
-  line-height: 1.2;
+.badge-tile.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-line);
+}
+
+.badge-medallion {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.badge-svg {
+  display: block;
+}
+
+.badge-svg.is-unlocked {
+  filter: drop-shadow(0 3px 6px rgba(var(--accent-rgb), 0.24));
 }
 
 .badge-name {
   font-size: 11px;
-  font-weight: 600;
-  margin-top: 4px;
+  font-weight: 700;
+  margin-top: 5px;
   color: var(--text);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.badge-tile.locked .badge-name {
+  color: var(--text-secondary);
+}
+
+.badge-sub {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.badge-tile.unlocked .badge-sub {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.badge-mini-track {
+  width: 78%;
+  height: 3px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.badge-mini-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-grad-from), var(--accent));
+}
+
+.badge-detail-strip {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--accent-line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.badge-detail-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.badge-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.badge-detail-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.badge-detail-desc {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.badge-detail-track {
+  width: 100%;
+  height: 5px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.badge-detail-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-grad-from), var(--accent));
 }
 
 /* Telegram Sticker / Badge Picker Grid */

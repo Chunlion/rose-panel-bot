@@ -21,6 +21,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import AchievementBadgeIcon from './AchievementBadges.jsx';
 import { Avatar, StubEmblem, TicketEmblem } from './Emblems.jsx';
 import PetTurntableCard from './PetTurntableCard.jsx';
 import { isPetCompanionEnabled, isTurntableWidgetEnabled } from '../lib/pets.js';
@@ -74,6 +75,7 @@ function TicketTab({
 }) {
   const [showLevels, setShowLevels] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
+  const [selectedBadgeId, setSelectedBadgeId] = useState('');
 
   const {
     config,
@@ -1042,31 +1044,84 @@ function TicketTab({
           </div>
 
           <div className="ticket-col-secondary">
-        {/* Badges Wall */}
-        <div className="card">
-          <div className="card-header">
-            <span className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Award size={15} color="var(--accent)" /> 成就徽章墙
-            </span>
-            <span className="stub-label">
-              已点亮 {checkin.unlockedBadgeCount} / {checkin.totalBadgeCount}
-            </span>
-          </div>
-          <div className="badge-grid">
-            {(checkin.badges || []).map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                className={`badge-tile ${b.unlocked ? 'unlocked' : 'locked'}`}
-                style={{ border: 'none', cursor: 'pointer' }}
-                onClick={() => onToast(`${b.icon} ${b.name}：${b.desc}${b.unlocked ? '（已解锁）' : '（未解锁）'}`)}
-              >
-                <div className="badge-emoji">{b.icon}</div>
-                <div className="badge-name">{b.name}</div>
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Badges Wall (customizable visibility via community.showBadges) */}
+        {community.showBadges !== false && (() => {
+          const badgeList = checkin.badges || [];
+          const selectedBadge = badgeList.find((item) => item.id === selectedBadgeId) || null;
+          return (
+            <div className="card">
+              <div className="card-header">
+                <span className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Award size={15} color="var(--accent)" /> 成就徽章墙
+                </span>
+                <span className="stub-label">
+                  已点亮 {checkin.unlockedBadgeCount} / {checkin.totalBadgeCount}
+                </span>
+              </div>
+              <div className="badge-grid">
+                {badgeList.map((b) => {
+                  const pct = Number.isFinite(Number(b.progressPct)) ? Number(b.progressPct) : b.unlocked ? 100 : 0;
+                  const active = selectedBadgeId === b.id;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className={`badge-tile ${b.unlocked ? 'unlocked' : 'locked'} ${active ? 'selected' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => {
+                        haptic('light');
+                        setSelectedBadgeId((cur) => (cur === b.id ? '' : b.id));
+                      }}
+                    >
+                      <div className="badge-medallion">
+                        <AchievementBadgeIcon id={b.id} unlocked={b.unlocked} size={42} />
+                      </div>
+                      <div className="badge-name">{b.name}</div>
+                      <div className="badge-sub">
+                        {b.progressText || (b.unlocked ? '已点亮' : '未解锁')}
+                      </div>
+                      <div className="badge-mini-track" aria-hidden="true">
+                        <div className="badge-mini-fill" style={{ width: `${pct}%` }} />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedBadge && (
+                <div className="badge-detail-strip" role="status">
+                  <AchievementBadgeIcon id={selectedBadge.id} unlocked={selectedBadge.unlocked} size={48} />
+                  <div className="badge-detail-body">
+                    <div className="badge-detail-head">
+                      <span className="badge-detail-title">{selectedBadge.name}</span>
+                      <span className={`pill ${selectedBadge.unlocked ? 'rose' : ''}`} style={{ fontSize: 10.5, padding: '1px 7px' }}>
+                        {selectedBadge.unlocked ? '已点亮' : selectedBadge.progressText || '进行中'}
+                      </span>
+                    </div>
+                    <div className="badge-detail-desc">{selectedBadge.desc}</div>
+                    <div className="badge-detail-track">
+                      <div
+                        className="badge-detail-fill"
+                        style={{
+                          width: `${Number.isFinite(Number(selectedBadge.progressPct)) ? Number(selectedBadge.progressPct) : selectedBadge.unlocked ? 100 : 0}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="收起徽章详情"
+                    onClick={() => setSelectedBadgeId('')}
+                    style={{ width: 26, height: 26 }}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Points Ledger */}
         <div className="card">
