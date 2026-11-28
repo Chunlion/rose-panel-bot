@@ -41,8 +41,9 @@ import {
 import {
   PET_SPECIES_OPTIONS,
   PET_TAB_OPTIONS,
-  PET_WIDGET_OPTIONS,
   getPetSpeciesMeta,
+  isPetCompanionEnabled,
+  isTurntableWidgetEnabled,
   normalizePetGreeting,
   normalizePetSpecies,
   normalizePetTabs,
@@ -876,6 +877,36 @@ export default function SettingsDrawer({
           const themeMeta = getThemePresetMeta(themePreset);
           const dockMeta = getDockStyleMeta(dockStyle);
           const petMeta = getPetSpeciesMeta(petSpecies);
+          const turntableOn = isTurntableWidgetEnabled(petWidget);
+          const petOn = isPetCompanionEnabled(petWidget, petSpecies);
+          const widgetSummary = [
+            turntableOn ? '留声机' : '',
+            petOn ? petMeta.name : '',
+          ]
+            .filter(Boolean)
+            .join(' + ') || '极简纯名片';
+          const setTurntableEnabled = (nextOn) => {
+            const nextWidget = nextOn
+              ? petOn
+                ? 'auto'
+                : 'player'
+              : petOn
+                ? 'pet'
+                : 'off';
+            updateAppearance({ petWidget: nextWidget });
+          };
+          const selectPetSpecies = (nextSpecies) => {
+            const clean = normalizePetSpecies(nextSpecies);
+            const nextWidget =
+              clean === 'off'
+                ? turntableOn
+                  ? 'player'
+                  : 'off'
+                : turntableOn
+                  ? 'auto'
+                  : 'pet';
+            updateAppearance({ petSpecies: clean, petWidget: nextWidget });
+          };
           const updateAppearance = (patch, { silent = false } = {}) => {
             if (!silent) haptic('light');
             const nextThemePreset = normalizeThemePreset(patch.themePreset ?? themePreset);
@@ -1145,9 +1176,9 @@ export default function SettingsDrawer({
                 >
                   <span className="update-collapse-title">
                     <Palette size={14} color="var(--accent)" style={{ flexShrink: 0 }} />
-                    <span>主题配色、底栏与小宠物</span>
+                    <span>主题配色、底栏与小组件</span>
                     <span className="update-collapse-badge">
-                      {themeMeta.name} · {dockMeta.name} · {petWidget === 'off' ? '已关宠物' : petMeta.name}
+                      {themeMeta.name} · {dockMeta.name} · {widgetSummary}
                     </span>
                   </span>
                   {profilePanels.appearance ? (
@@ -1222,52 +1253,64 @@ export default function SettingsDrawer({
                     </div>
 
                     <div className="field-label" style={{ marginTop: 16, marginBottom: 8 }}>
-                      小宠物与迷你黑胶唱片机（支持站内试听与昼夜联动）
+                      迷你黑胶留声机（名片左下角站内播放器，可独立开关）
                     </div>
                     <div className="pet-mode-row">
-                      {PET_WIDGET_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          className={`pill ${petWidget === opt.id ? 'rose' : ''}`}
-                          style={{ cursor: 'pointer' }}
-                          onClick={() => updateAppearance({ petWidget: opt.id })}
-                        >
-                          {opt.name}
-                        </button>
-                      ))}
+                      <button
+                        type="button"
+                        className={`pill ${turntableOn ? 'rose' : ''}`}
+                        style={{ cursor: 'pointer' }}
+                        aria-pressed={turntableOn}
+                        onClick={() => setTurntableEnabled(true)}
+                      >
+                        {turntableOn ? '✓ ' : ''}开启留声机
+                      </button>
+                      <button
+                        type="button"
+                        className={`pill ${!turntableOn ? 'rose' : ''}`}
+                        style={{ cursor: 'pointer' }}
+                        aria-pressed={!turntableOn}
+                        onClick={() => setTurntableEnabled(false)}
+                      >
+                        {!turntableOn ? '✓ ' : ''}关闭留声机（点歌直发私聊）
+                      </button>
+                    </div>
+                    <div className="hint-note" style={{ marginTop: 6 }}>
+                      {turntableOn
+                        ? '有 ≤20MB 可试听歌曲时在名片左下角显示；超 20MB 或无损曲目会自动显示为「私聊听」直发机器人原音质。'
+                        : '已关闭站内留声机，右侧「最近在听」点击后直接把原音质音频发到机器人私聊（支持 2GB 无损与锁屏播放）。'}
                     </div>
 
-                    {petWidget !== 'off' && (
-                      <>
-                        <div className="field-label" style={{ marginTop: 12, marginBottom: 8 }}>
-                          选择小宠物形象（纯轻量像素，点击实时预览）
-                        </div>
-                        <div className="pet-species-grid">
-                          {PET_SPECIES_OPTIONS.map((opt) => {
-                            const selected = petSpecies === opt.id;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                className={`pet-species-card ${selected ? 'selected' : ''}`}
-                                aria-pressed={selected}
-                                onClick={() => updateAppearance({ petSpecies: opt.id })}
-                              >
-                                <span className="pet-species-emoji" aria-hidden="true">
-                                  {opt.emoji}
-                                </span>
-                                <span className="pet-species-meta">
-                                  <span className="theme-preset-name">{opt.name}</span>
-                                  <span className="theme-preset-desc">{opt.desc}</span>
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                    <div className="field-label" style={{ marginTop: 14, marginBottom: 8 }}>
+                      像素小宠物（可选装饰，默认关闭以兼顾低端机流畅度）
+                    </div>
+                    <div className="pet-species-grid">
+                      {PET_SPECIES_OPTIONS.map((opt) => {
+                        const selected = (petOn ? petSpecies : 'off') === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className={`pet-species-card ${selected ? 'selected' : ''}`}
+                            aria-pressed={selected}
+                            onClick={() => selectPetSpecies(opt.id)}
+                          >
+                            <span className="pet-species-emoji" aria-hidden="true">
+                              {opt.emoji}
+                            </span>
+                            <span className="pet-species-meta">
+                              <span className="theme-preset-name">{opt.name}</span>
+                              <span className="theme-preset-desc">{opt.desc}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
 
+                    {petOn && (
+                      <>
                         <div className="field-label" style={{ marginTop: 12, marginBottom: 6 }}>
-                          宠物允许出没的页面（切换页面时小宠物会跟着溜达过去，默认避开访客页）
+                          宠物允许出没的页面（切换页面时会跟着溜达过去，默认避开访客页）
                         </div>
                         <div className="pet-tab-pills">
                           {PET_TAB_OPTIONS.map((t) => {
@@ -1288,18 +1331,16 @@ export default function SettingsDrawer({
                           })}
                         </div>
 
-                        {petSpecies !== 'off' && (
-                          <div className="field" style={{ marginTop: 12, marginBottom: 2 }}>
-                            <label className="field-label">戳一戳小宠物的专属台词（可选，留空按昼夜/听歌自动冒泡）</label>
-                            <input
-                              className="input"
-                              maxLength={48}
-                              value={petGreeting}
-                              onChange={(e) => updateAppearance({ petGreeting: e.target.value }, { silent: true })}
-                              placeholder="例如：主人正在认真写代码，有事留言就行～"
-                            />
-                          </div>
-                        )}
+                        <div className="field" style={{ marginTop: 12, marginBottom: 2 }}>
+                          <label className="field-label">戳一戳小宠物的专属台词（可选，留空按昼夜/听歌自动冒泡）</label>
+                          <input
+                            className="input"
+                            maxLength={48}
+                            value={petGreeting}
+                            onChange={(e) => updateAppearance({ petGreeting: e.target.value }, { silent: true })}
+                            placeholder="例如：主人正在认真写代码，有事留言就行～"
+                          />
+                        </div>
                       </>
                     )}
                   </div>
@@ -1526,6 +1567,32 @@ export default function SettingsDrawer({
                         aria-checked={musicDraft.enabled !== false}
                         className={`switch ${musicDraft.enabled !== false ? 'on' : ''}`}
                         onClick={() => updateMusicField('enabled', !(musicDraft.enabled !== false))}
+                      >
+                        <span className="switch-knob" />
+                      </button>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        marginBottom: 12,
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>名片左下角添加迷你黑胶留声机</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3, lineHeight: 1.5 }}>
+                          开启后支持 ≤20MB 音频站内直接试听；超 20MB 无损文件自动转为「私聊听」发原音质。关闭则全部点歌直发私聊。
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={turntableOn}
+                        className={`switch ${turntableOn ? 'on' : ''}`}
+                        onClick={() => setTurntableEnabled(!turntableOn)}
                       >
                         <span className="switch-knob" />
                       </button>

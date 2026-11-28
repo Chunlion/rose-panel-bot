@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { Avatar, StubEmblem, TicketEmblem } from './Emblems.jsx';
 import PetTurntableCard from './PetTurntableCard.jsx';
+import { isPetCompanionEnabled, isTurntableWidgetEnabled } from '../lib/pets.js';
 import { apiRequest } from '../lib/api.js';
 import { BRAND_SIGNATURE } from '../lib/brand.js';
 import {
@@ -57,7 +58,7 @@ function formatTrackDuration(seconds = 0) {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-export default function TicketTab({
+function TicketTab({
   data,
   onNavigate,
   onStatusUpdated,
@@ -289,12 +290,13 @@ export default function TicketTab({
     musicConfig.enabled !== false && Array.isArray(musicConfig.tracks) ? musicConfig.tracks : [];
   const visibleMusicTracks = musicExpanded ? musicTracks : musicTracks.slice(0, 3);
 
-  const showProfilePetCard =
-    petConfig &&
-    petConfig.widget !== 'off' &&
-    Array.isArray(petConfig.tabs) &&
-    petConfig.tabs.includes('profile') &&
-    (petConfig.species !== 'off' || (petConfig.widget === 'auto' && musicTracks.length > 0));
+  const turntableEnabled = isTurntableWidgetEnabled(petConfig?.widget);
+  const showProfilePet =
+    isPetCompanionEnabled(petConfig?.widget, petConfig?.species) &&
+    Array.isArray(petConfig?.tabs) &&
+    petConfig.tabs.includes('profile');
+  const showProfileTurntable = turntableEnabled && Boolean(player?.playableTracks?.length > 0);
+  const showProfilePetCard = showProfilePet || showProfileTurntable;
 
   const renderProfilePetCard = () =>
     showProfilePetCard ? (
@@ -304,7 +306,7 @@ export default function TicketTab({
         arrivedFromTab={petMigration?.fromTab || ''}
         arrivalSeq={petMigration?.seq || 0}
         daylightPos={daylightPos}
-        petSpecies={petConfig.species}
+        petSpecies={showProfilePet ? petConfig.species : 'off'}
         petWidget={petConfig.widget}
         petGreeting={petConfig.greeting}
         player={player}
@@ -332,10 +334,17 @@ export default function TicketTab({
             const durText = formatTrackDuration(track.duration);
             const metaText = [track.performer, durText].filter(Boolean).join(' · ');
             const isSending = sendingTrackId === track.id;
-            const canStream = Boolean(track.streamUrl && player);
-            const isActiveTrack = Boolean(player && player.currentTrackId === track.id);
+            const dmOnlyReason = player?.dmOnlyMap?.[track.id] || '';
+            const canStream = Boolean(turntableEnabled && track.streamUrl && player && !dmOnlyReason);
+            const isActiveTrack = Boolean(canStream && player.currentTrackId === track.id);
             const isThisPlaying = isActiveTrack && player.isPlaying;
             const isThisLoading = isActiveTrack && player.isLoading;
+            const dmOnlyTitle =
+              dmOnlyReason === 'too_large'
+                ? '该曲目超过 20MB（Telegram 接口上限），点此直发私聊听无损原音质'
+                : dmOnlyReason
+                  ? '该音频格式需在 Telegram 原生播放器收听，点此直发私聊'
+                  : '发到机器人私聊（支持锁屏与原音质后台播放）';
             return (
               <div className={`music-track-row ${isThisPlaying ? 'is-playing' : ''}`} key={track.id}>
                 <span className="music-track-index" aria-hidden="true">
@@ -398,6 +407,7 @@ export default function TicketTab({
                     <button
                       type="button"
                       className="btn btn-soft btn-sm music-play-btn"
+                      title={dmOnlyTitle}
                       disabled={Boolean(sendingTrackId)}
                       onClick={() => onSendTrackDm?.(track)}
                     >
@@ -407,7 +417,7 @@ export default function TicketTab({
                         </>
                       ) : (
                         <>
-                          <Headphones size={12} /> 听这首
+                          <Headphones size={12} /> {dmOnlyReason ? '私聊听' : '听这首'}
                         </>
                       )}
                     </button>
@@ -1371,3 +1381,5 @@ export default function TicketTab({
     </>
   );
 }
+
+export default React.memo(TicketTab);

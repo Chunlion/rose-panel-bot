@@ -4373,6 +4373,7 @@ button.visitor-summary-pill {
 /* Full Turntable + Pet Garden Card (TicketTab bottom-left) */
 .pet-turntable-card {
   container-type: inline-size;
+  contain: layout style paint;
   padding: 12px;
   overflow: hidden;
 }
@@ -4562,17 +4563,35 @@ button.visitor-summary-pill {
 }
 
 .turntable-err-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 10.5px;
   line-height: 1.4;
   color: var(--amber);
   background: var(--amber-soft);
-  padding: 4px 8px;
+  padding: 5px 8px;
   border-radius: 9px;
+}
+
+.turntable-err-action {
+  border: none;
+  background: var(--bg-elevated);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Interactive Pixel Pet Garden Stage */
 .pet-garden-stage {
   position: relative;
+  contain: layout style paint;
   width: 100%;
   height: 112px;
   min-height: 112px;
@@ -4622,9 +4641,7 @@ button.visitor-summary-pill {
   font-size: 10px;
   font-weight: 700;
   color: #fff;
-  background: rgba(24, 14, 22, 0.44);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(24, 14, 22, 0.56);
   pointer-events: none;
   transition: opacity 0.16s ease;
 }
@@ -4657,6 +4674,7 @@ button.visitor-summary-pill {
 
 /* Cross-Tab Roaming Pet Garden Strip (Sites / Probe / Visitors) */
 .pet-roam-strip {
+  contain: layout style;
   margin-top: 12px;
   padding: 10px;
   display: flex;

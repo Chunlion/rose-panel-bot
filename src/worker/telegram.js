@@ -374,18 +374,28 @@ export async function handleMusicStreamProxy(request, env, track) {
   try {
     let resolved = await resolveTelegramAudioFileMeta(env, fileId, { bypassCache: false });
     if (!resolved.ok) {
-      return new Response(JSON.stringify({ ok: false, code: resolved.code, error: resolved.error }), {
-        status: resolved.status || 404,
-        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-      });
+      const errHeaders = {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      };
+      if (resolved.code) errHeaders['X-Audio-Reason'] = resolved.code;
+      return new Response(
+        method === 'HEAD' ? null : JSON.stringify({ ok: false, code: resolved.code, error: resolved.error }),
+        {
+          status: resolved.status || 404,
+          headers: errHeaders,
+        }
+      );
     }
 
     // Answer HEAD directly from getFile metadata so clients never hit a 405 from Telegram file CDN
-    if (method === 'HEAD' && resolved.fileSize > 0) {
+    if (method === 'HEAD') {
       const headHeaders = new Headers();
       headHeaders.set('Content-Type', resolveAudioMimeType(resolved.filePath, ''));
       headHeaders.set('Accept-Ranges', 'bytes');
-      headHeaders.set('Content-Length', String(resolved.fileSize));
+      if (resolved.fileSize > 0) {
+        headHeaders.set('Content-Length', String(resolved.fileSize));
+      }
       headHeaders.set('Cache-Control', 'private, max-age=1800');
       headHeaders.set('X-Content-Type-Options', 'nosniff');
       return new Response(null, { status: 200, headers: headHeaders });

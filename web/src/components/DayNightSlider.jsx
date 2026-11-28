@@ -70,9 +70,10 @@ function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
-// Shared discrete pixel frame clock (~7fps retro animation) synced across track & bubble magnifier
+// Shared discrete pixel frame clock (~2.8fps low-power retro animation) paused while dragging to prevent main-thread contention
 let sharedTick = 0;
 let sharedTimer = null;
+let activeSliderDrags = 0;
 const tickListeners = new Set();
 
 function usePixelTick() {
@@ -82,10 +83,10 @@ function usePixelTick() {
     tickListeners.add(setTick);
     if (!sharedTimer) {
       sharedTimer = setInterval(() => {
-        if (typeof document !== 'undefined' && document.hidden) return;
+        if ((typeof document !== 'undefined' && document.hidden) || activeSliderDrags > 0) return;
         sharedTick = (sharedTick + 1) % 720;
         tickListeners.forEach((fn) => fn(sharedTick));
-      }, 145);
+      }, 360);
     }
     return () => {
       tickListeners.delete(setTick);
@@ -1208,7 +1209,7 @@ function nearestNotchIdx(x) {
   return -1;
 }
 
-export default function DayNightSlider({
+function DayNightSlider({
   value,
   mode = 'auto',
   isAuto = false,
@@ -1220,10 +1221,21 @@ export default function DayNightSlider({
   const rootRef = useRef(null);
   const phys = useRef({ x: initialPos, v: 0, target: initialPos, raf: 0, last: 0 });
   const drag = useRef(null);
+  const dragCountedRef = useRef(false);
   const lastTapRef = useRef({ t: 0, pos: -1 });
   const hudTimerRef = useRef(null);
   const onScrubRef = useRef(onScrub);
   onScrubRef.current = onScrub;
+
+  const setDragActive = useCallback((active) => {
+    if (active && !dragCountedRef.current) {
+      dragCountedRef.current = true;
+      activeSliderDrags += 1;
+    } else if (!active && dragCountedRef.current) {
+      dragCountedRef.current = false;
+      activeSliderDrags = Math.max(0, activeSliderDrags - 1);
+    }
+  }, []);
 
   const [pos, setPos] = useState(initialPos);
   const [dragging, setDragging] = useState(false);
@@ -1306,8 +1318,10 @@ export default function DayNightSlider({
   useEffect(() => () => {
     stopSpring();
     if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
+    drag.current = null;
+    setDragActive(false);
     lockVerticalSwipes(false);
-  }, []);
+  }, [setDragActive]);
 
   const lensCenter = (p) => {
     const rect = rootRef.current?.getBoundingClientRect();
@@ -1348,6 +1362,7 @@ export default function DayNightSlider({
       moved: false,
       notch: nearestNotchIdx(phys.current.x),
     };
+    setDragActive(true);
     setDragging(true);
   };
 
@@ -1387,6 +1402,7 @@ export default function DayNightSlider({
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     drag.current = null;
+    setDragActive(false);
     setDragging(false);
     lockVerticalSwipes(false);
 
@@ -1509,3 +1525,5 @@ export default function DayNightSlider({
     </div>
   );
 }
+
+export default React.memo(DayNightSlider);

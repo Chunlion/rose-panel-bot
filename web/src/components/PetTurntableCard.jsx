@@ -7,8 +7,14 @@ import {
   SkipBack,
   SkipForward,
 } from 'lucide-react';
-import { getPetSpeciesMeta, normalizePetSpecies } from '../lib/pets.js';
+import {
+  getPetSpeciesMeta,
+  isPetCompanionEnabled,
+  isTurntableWidgetEnabled,
+  normalizePetSpecies,
+} from '../lib/pets.js';
 import { haptic } from '../lib/telegram.js';
+import { usePlayerTime } from '../lib/useMusicPlayer.js';
 
 // Rose-Porcelain Pixel Art Pet Garden + Mini Vinyl Turntable
 // Matches DayNightSlider's crisp pixel palette, reacts in real time to daylightPos (0..1),
@@ -412,13 +418,60 @@ function pickLine(list, seed) {
   return list[Math.abs(seed) % list.length];
 }
 
-export default function PetTurntableCard({
+// Leaf components subscribing to 1Hz player time so neither <App /> nor the pixel pet SVG re-renders while music plays
+function TurntableClockMeta({ performer, duration, player }) {
+  const currentTime = usePlayerTime(player);
+  return (
+    <div className="turntable-artist">
+      {performer || '最近在听'}
+      {duration > 0 ? ` · ${formatClock(currentTime)} / ${formatClock(duration)}` : ''}
+    </div>
+  );
+}
+
+function TurntableProgressBar({ duration, player }) {
+  const currentTime = usePlayerTime(player);
+  const progress = duration > 0 ? clamp((Number(currentTime || 0) / duration) * 100, 0, 100) : 0;
+  return (
+    <div
+      className="turntable-progress"
+      role="slider"
+      aria-label="播放进度"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(progress)}
+      onClick={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (rect.width > 0) {
+          player.seekToRatio((e.clientX - rect.left) / rect.width);
+        }
+      }}
+    >
+      <div className="turntable-progress-fill" style={{ width: `${progress}%` }} />
+    </div>
+  );
+}
+
+function RoamTrackSub({ performer, duration, isLoading, isPlaying, player }) {
+  const currentTime = usePlayerTime(player);
+  return (
+    <div className="pet-roam-sub">
+      {isLoading
+        ? '正在缓冲音频…'
+        : isPlaying
+          ? `${formatClock(currentTime)} / ${formatClock(duration)}`
+          : performer || '站内点击试听'}
+    </div>
+  );
+}
+
+function PetTurntableCard({
   variant = 'full', // 'full' (TicketTab bottom-left) | 'strip' (Sites/Probe/Visitors roaming garden)
   tabId = 'profile',
   arrivedFromTab = '',
   arrivalSeq = 0,
   daylightPos = 1,
-  petSpecies = 'bunny',
+  petSpecies = 'off',
   petWidget = 'auto',
   petGreeting = '',
   player = null,
@@ -426,9 +479,9 @@ export default function PetTurntableCard({
   sendingTrackId = '',
 }) {
   const species = normalizePetSpecies(petSpecies);
-  const showPet = species !== 'off';
-  const hasTracks = Boolean(player?.tracks?.length > 0);
-  const showPlayer = petWidget === 'auto' && hasTracks;
+  const showPet = isPetCompanionEnabled(petWidget, species);
+  const playableCount = player?.playableTracks?.length || 0;
+  const showPlayer = isTurntableWidgetEnabled(petWidget) && playableCount > 0;
   const isPlaying = Boolean(player?.isPlaying);
   const isLoading = Boolean(player?.isLoading);
   const isNight = daylightPos < 0.34;
@@ -436,7 +489,7 @@ export default function PetTurntableCard({
   const shouldHide =
     petWidget === 'off' ||
     (!showPet && !showPlayer) ||
-    (variant === 'strip' && !showPet && !isPlaying && !isLoading);
+    (variant === 'strip' && !showPet);
 
   const uid = useId().replace(/:/g, '');
   const containerRef = useRef(null);
@@ -553,44 +606,52 @@ export default function PetTurntableCard({
     []
   );
 
-  // Lightweight ~6fps pixel animation & pet AI state machine (StrictMode-pure, no nested setState in updaters)
+  // Low-power ~3.8fps walking / ~1.3fps resting pixel AI state machine (StrictMode-pure)
   useEffect(() => {
     if (shouldHide || !showPet || !visible) return undefined;
     const reduced =
       typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return undefined;
 
+    let idleCycle = 0;
     const iv = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      setTick((t) => (t + 1) % 720);
+      idleCycle += 1;
 
       const curr = activityRef.current;
-      if (curr === 'poke') return;
+      if (curr === 'poke') {
+        setTick((t) => (t + 1) % 720);
+        return;
+      }
 
       const now = Date.now();
       const dist = targetXRef.current - petXRef.current;
       if (Math.abs(dist) > 1.6) {
-        const step = Math.sign(dist) * Math.min(Math.abs(dist), variant === 'strip' ? 2.4 : 2.8);
+        const step = Math.sign(dist) * Math.min(Math.abs(dist), variant === 'strip' ? 3.2 : 3.6);
         petXRef.current += step;
         setPetX(petXRef.current);
         setFacingLeft(step < 0);
+        setTick((t) => (t + 1) % 720);
         if (curr !== 'walk') setActivitySafe('walk');
         return;
       }
 
       if (isPlayingRef.current) {
         if (curr !== 'dance') setActivitySafe('dance');
+        if (idleCycle % 2 === 0) setTick((t) => (t + 1) % 720);
         return;
       }
 
       if (isNightRef.current) {
         if (curr !== 'sleep') setActivitySafe('sleep');
+        // Slow ~1.3fps gentle breathing/Zzz when sleeping to save battery
+        if (idleCycle % 3 === 0) setTick((t) => (t + 1) % 720);
         return;
       }
 
       if (now >= stateUntilRef.current) {
         if (curr === 'walk') {
-          stateUntilRef.current = now + 2200 + Math.random() * 2400;
+          stateUntilRef.current = now + 2600 + Math.random() * 2800;
           setActivitySafe('idle');
           return;
         }
@@ -603,13 +664,16 @@ export default function PetTurntableCard({
         targetXRef.current = nextX;
         stateUntilRef.current = now + 4500;
         setActivitySafe('walk');
+        setTick((t) => (t + 1) % 720);
         return;
       }
 
       if (curr === 'sleep' || curr === 'dance') {
         setActivitySafe('idle');
       }
-    }, 165);
+      // Slow ~1.3fps gentle cloud/ambient drift while standing idle
+      if (idleCycle % 3 === 0) setTick((t) => (t + 1) % 720);
+    }, 260);
 
     return () => clearInterval(iv);
   }, [shouldHide, showPet, visible, variant]);
@@ -692,8 +756,6 @@ export default function PetTurntableCard({
 
   const currentTrack = player?.currentTrack;
   const trackDuration = Number(player?.duration || currentTrack?.duration || 0);
-  const trackProgress =
-    trackDuration > 0 ? clamp((Number(player?.currentTime || 0) / trackDuration) * 100, 0, 100) : 0;
   const isSendingDm = Boolean(currentTrack?.id && sendingTrackId === currentTrack.id);
   const speciesMeta = getPetSpeciesMeta(species);
 
@@ -869,13 +931,13 @@ export default function PetTurntableCard({
             </div>
             <div className="pet-roam-track">
               <div className="pet-roam-title">{currentTrack.title}</div>
-              <div className="pet-roam-sub">
-                {isLoading
-                  ? '正在缓冲音频…'
-                  : isPlaying
-                    ? `${formatClock(player.currentTime)} / ${formatClock(trackDuration)}`
-                    : currentTrack.performer || '站内点击试听'}
-              </div>
+              <RoamTrackSub
+                performer={currentTrack.performer}
+                duration={trackDuration}
+                isLoading={isLoading}
+                isPlaying={isPlaying}
+                player={player}
+              />
             </div>
             <div className="pet-roam-controls">
               <button
@@ -892,7 +954,7 @@ export default function PetTurntableCard({
                   <Play size={14} style={{ marginLeft: 1 }} />
                 )}
               </button>
-              {player.tracks.length > 1 && (
+              {playableCount > 1 && (
                 <button
                   type="button"
                   className="icon-btn"
@@ -909,116 +971,116 @@ export default function PetTurntableCard({
     );
   }
 
-  // Full variant (TicketTab bottom-left companion card: Mini Turntable + Pet Garden)
+  // Full variant (TicketTab bottom-left companion card: Mini Turntable + optional Pet Garden)
   return (
     <div
       ref={containerRef}
       className="card pet-turntable-card"
-      aria-label={showPlayer ? '迷你黑胶唱片机与小宠物窝' : '像素小宠物花园'}
+      aria-label={showPlayer ? (showPet ? '迷你黑胶留声机与小宠物窝' : '迷你黑胶留声机') : '像素小宠物花园'}
     >
       <div className={`pet-turntable-body ${showPlayer && showPet ? 'is-combo' : 'is-single'}`}>
         {showPlayer && currentTrack && (
           <div className="turntable-pane">
-          <div className="turntable-top">
-            <button
-              type="button"
-              className={`pet-vinyl-disc ${isPlaying ? 'spinning' : ''}`}
-              onClick={() => player.toggleTrack(currentTrack)}
-              aria-label={isPlaying ? '暂停播放' : '点击试听'}
-              title={isPlaying ? '点击暂停' : '点击站内试听'}
-            >
-              <span className="pet-vinyl-groove" />
-              <span className="pet-vinyl-core" />
-            </button>
+            <div className="turntable-top">
+              <button
+                type="button"
+                className={`pet-vinyl-disc ${isPlaying ? 'spinning' : ''}`}
+                onClick={() => player.toggleTrack(currentTrack)}
+                aria-label={isPlaying ? '暂停播放' : '点击试听'}
+                title={isPlaying ? '点击暂停' : '点击站内试听'}
+              >
+                <span className="pet-vinyl-groove" />
+                <span className="pet-vinyl-core" />
+              </button>
 
-            <div className="turntable-meta">
-              <div className="turntable-title">{currentTrack.title}</div>
-              <div className="turntable-artist">
-                {currentTrack.performer || '最近在听'}
-                {trackDuration > 0 ? ` · ${formatClock(player.currentTime)} / ${formatClock(trackDuration)}` : ''}
+              <div className="turntable-meta">
+                <div className="turntable-title">{currentTrack.title}</div>
+                <TurntableClockMeta
+                  performer={currentTrack.performer}
+                  duration={trackDuration}
+                  player={player}
+                />
               </div>
             </div>
-          </div>
 
-          {/* Clickable thin seek bar */}
-          <div
-            className="turntable-progress"
-            role="slider"
-            aria-label="播放进度"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(trackProgress)}
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              if (rect.width > 0) {
-                player.seekToRatio((e.clientX - rect.left) / rect.width);
-              }
-            }}
-          >
-            <div className="turntable-progress-fill" style={{ width: `${trackProgress}%` }} />
-          </div>
+            {/* Clickable thin seek bar (1Hz isolated subscription) */}
+            <TurntableProgressBar duration={trackDuration} player={player} />
 
-          <div className="turntable-controls">
-            <div className="turntable-transport">
-              {player.tracks.length > 1 && (
-                <button
-                  type="button"
-                  className="turntable-btn"
-                  aria-label="上一首"
-                  onClick={player.prevTrack}
-                >
-                  <SkipBack size={13} />
-                </button>
-              )}
-              <button
-                type="button"
-                className="turntable-btn primary"
-                aria-label={isPlaying ? '暂停' : '站内试听'}
-                onClick={() => player.toggleTrack(currentTrack)}
-              >
-                {isLoading ? (
-                  <RefreshCw size={13} className="spin" />
-                ) : isPlaying ? (
-                  <Pause size={13} />
-                ) : (
-                  <Play size={13} style={{ marginLeft: 1 }} />
+            <div className="turntable-controls">
+              <div className="turntable-transport">
+                {playableCount > 1 && (
+                  <button
+                    type="button"
+                    className="turntable-btn"
+                    aria-label="上一首"
+                    onClick={player.prevTrack}
+                  >
+                    <SkipBack size={13} />
+                  </button>
                 )}
-                <span>{isLoading ? '缓冲' : isPlaying ? '暂停' : '试听'}</span>
-              </button>
-              {player.tracks.length > 1 && (
                 <button
                   type="button"
-                  className="turntable-btn"
-                  aria-label="下一首"
-                  onClick={player.nextTrack}
+                  className="turntable-btn primary"
+                  aria-label={isPlaying ? '暂停' : '站内试听'}
+                  onClick={() => player.toggleTrack(currentTrack)}
                 >
-                  <SkipForward size={13} />
+                  {isLoading ? (
+                    <RefreshCw size={13} className="spin" />
+                  ) : isPlaying ? (
+                    <Pause size={13} />
+                  ) : (
+                    <Play size={13} style={{ marginLeft: 1 }} />
+                  )}
+                  <span>{isLoading ? '缓冲' : isPlaying ? '暂停' : '试听'}</span>
+                </button>
+                {playableCount > 1 && (
+                  <button
+                    type="button"
+                    className="turntable-btn"
+                    aria-label="下一首"
+                    onClick={player.nextTrack}
+                  >
+                    <SkipForward size={13} />
+                  </button>
+                )}
+              </div>
+
+              {onSendTrackDm && (
+                <button
+                  type="button"
+                  className="turntable-dm-btn"
+                  title="发到机器人私聊（支持锁屏与原音质后台播放）"
+                  disabled={isSendingDm}
+                  onClick={() => onSendTrackDm(currentTrack)}
+                >
+                  {isSendingDm ? <RefreshCw size={12} className="spin" /> : <Send size={12} />}
+                  <span>私聊听</span>
                 </button>
               )}
             </div>
 
-            {onSendTrackDm && (
-              <button
-                type="button"
-                className="turntable-dm-btn"
-                title="发到机器人私聊（支持锁屏与原音质后台播放）"
-                disabled={isSendingDm}
-                onClick={() => onSendTrackDm(currentTrack)}
-              >
-                {isSendingDm ? <RefreshCw size={12} className="spin" /> : <Send size={12} />}
-                <span>私聊听</span>
-              </button>
+            {player.status === 'error' && player.errorMessage && (
+              <div className="turntable-err-hint">
+                <span>{player.errorMessage}</span>
+                {onSendTrackDm && (player.errorTrack || currentTrack) && (
+                  <button
+                    type="button"
+                    className="turntable-err-action"
+                    disabled={Boolean(sendingTrackId)}
+                    onClick={() => onSendTrackDm(player.errorTrack || currentTrack)}
+                  >
+                    发私聊听
+                  </button>
+                )}
+              </div>
             )}
           </div>
-
-          {player.status === 'error' && player.errorMessage && (
-            <div className="turntable-err-hint">{player.errorMessage}</div>
-          )}
-        </div>
-      )}
+        )}
 
         {showPet && renderGardenScene()}
       </div>
     </div>
   );
 }
+
+export default React.memo(PetTurntableCard);

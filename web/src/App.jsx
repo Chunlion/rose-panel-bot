@@ -24,6 +24,8 @@ import VisitorsTab from './components/VisitorsTab.jsx';
 import WhatsNewModal, { SEEN_VERSION_STORAGE_KEY } from './components/WhatsNewModal.jsx';
 import { apiRequest, getDevRole, setDevRole } from './lib/api.js';
 import {
+  isPetCompanionEnabled,
+  isTurntableWidgetEnabled,
   normalizePetGreeting,
   normalizePetSpecies,
   normalizePetTabs,
@@ -199,6 +201,10 @@ export default function App() {
     ? (systemTheme === 'dark' ? 0 : 1)
     : normalizeDaylightPos(daylightPref.pos, 0.5);
   const chromeThrottleRef = useRef(0);
+  const scrubThrottleRef = useRef(0);
+  const scrubRafRef = useRef(0);
+  const pendingScrubPosRef = useRef(null);
+  const lastAppliedScrubRef = useRef(daylightPos);
   const liveDaylightRef = useRef(daylightPos);
   const animatingDaylightRef = useRef(false);
   const [bootstrap, setBootstrap] = useState(() => loadCachedBootstrap());
@@ -330,7 +336,11 @@ export default function App() {
     [bootstrap?.config?.bot?.username, bootstrap?.config?.profile?.handle, showToast]
   );
 
+  const turntableEnabled = isTurntableWidgetEnabled(activePetWidget);
+  const petCompanionEnabled = isPetCompanionEnabled(activePetWidget, activePetSpecies);
+
   const player = useMusicPlayer(musicTracks, {
+    enabled: turntableEnabled && musicTracks.length > 0,
     onToast: showToast,
     onFallbackDm: sendTrackToDm,
   });
@@ -340,26 +350,65 @@ export default function App() {
     document.documentElement.setAttribute('data-dock', activeDockStyle);
     const posToApply = animatingDaylightRef.current ? liveDaylightRef.current : daylightPos;
     liveDaylightRef.current = posToApply;
+    lastAppliedScrubRef.current = posToApply;
     applyDaylightThemeToDocument(posToApply, activeThemePreset);
     syncTelegramChrome(posToApply, activeThemePreset);
   }, [daylightPos, activeThemePreset, activeDockStyle]);
 
   useEffect(() => onColorSchemeChange(setSystemTheme), []);
 
-  // 60fps real-time daylight scrubbing directly onto CSS vars (zero React tree re-render!)
+  useEffect(
+    () => () => {
+      if (scrubRafRef.current) cancelAnimationFrame(scrubRafRef.current);
+    },
+    []
+  );
+
+  // Coalesced ~28fps real-time daylight scrubbing onto CSS vars (prevents 120Hz full-screen WebKit repaints & thermal spikes)
   const scrubDaylight = useCallback(
     (livePos) => {
       liveDaylightRef.current = livePos;
-      applyDaylightThemeToDocument(livePos, activeThemePreset);
-      const now = performance.now();
-      if (now - chromeThrottleRef.current >= 80) {
-        chromeThrottleRef.current = now;
-        syncTelegramChrome(livePos, activeThemePreset);
-      }
-      if (animatingDaylightRef.current && Math.abs(livePos - daylightPos) < 0.002) {
+      pendingScrubPosRef.current = livePos;
+      const isSettling = animatingDaylightRef.current && Math.abs(livePos - daylightPos) < 0.002;
+      if (isSettling) {
+        if (scrubRafRef.current) {
+          cancelAnimationFrame(scrubRafRef.current);
+          scrubRafRef.current = 0;
+        }
         animatingDaylightRef.current = false;
+        lastAppliedScrubRef.current = livePos;
+        applyDaylightThemeToDocument(livePos, activeThemePreset);
         syncTelegramChrome(livePos, activeThemePreset);
+        return;
       }
+      if (scrubRafRef.current) return;
+      const flushScrub = () => {
+        scrubRafRef.current = 0;
+        const pos = pendingScrubPosRef.current;
+        if (pos === null || pos === undefined) return;
+        const isEdge = pos <= 0.004 || pos >= 0.996;
+        if (!isEdge && Math.abs(pos - lastAppliedScrubRef.current) < 0.008) {
+          return;
+        }
+        const now = performance.now();
+        if (
+          !isEdge &&
+          now - scrubThrottleRef.current < 36 &&
+          Math.abs(pos - lastAppliedScrubRef.current) < 0.04
+        ) {
+          // Reschedule once so pausing the finger still settles to the exact pending value
+          scrubRafRef.current = requestAnimationFrame(flushScrub);
+          return;
+        }
+        scrubThrottleRef.current = now;
+        lastAppliedScrubRef.current = pos;
+        applyDaylightThemeToDocument(pos, activeThemePreset);
+        if (now - chromeThrottleRef.current >= 120) {
+          chromeThrottleRef.current = now;
+          syncTelegramChrome(pos, activeThemePreset);
+        }
+      };
+      scrubRafRef.current = requestAnimationFrame(flushScrub);
     },
     [activeThemePreset, daylightPos],
   );
@@ -369,6 +418,10 @@ export default function App() {
   const commitDaylight = useCallback(
     (nextPos, meta = {}) => {
       const clean = normalizeDaylightPos(nextPos, 0.5);
+      if (scrubRafRef.current) {
+        cancelAnimationFrame(scrubRafRef.current);
+        scrubRafRef.current = 0;
+      }
       try {
         localStorage.setItem(THEME_MODE_STORAGE_KEY, `pos:${clean}`);
       } catch {
@@ -379,6 +432,7 @@ export default function App() {
       setDaylightPref({ auto: false, pos: clean });
       if (!isSpringSweeping) {
         liveDaylightRef.current = clean;
+        lastAppliedScrubRef.current = clean;
         applyDaylightThemeToDocument(clean, activeThemePreset);
         syncTelegramChrome(clean, activeThemePreset);
       }
@@ -562,15 +616,15 @@ export default function App() {
 
   const showRoamStrip =
     effectiveTab !== 'profile' &&
-    activePetWidget !== 'off' &&
-    activePetTabs.includes(effectiveTab) &&
-    (activePetSpecies !== 'off' || (activePetWidget === 'auto' && (player.isPlaying || player.isLoading)));
+    petCompanionEnabled &&
+    activePetTabs.includes(effectiveTab);
 
   const showTopMusicPill =
+    turntableEnabled &&
     Boolean(player.currentTrack) &&
     (player.isPlaying || player.isLoading) &&
     effectiveTab !== 'profile' &&
-    !(showRoamStrip && activePetWidget === 'auto');
+    !(showRoamStrip && turntableEnabled);
 
   const petConfig = {
     species: activePetSpecies,

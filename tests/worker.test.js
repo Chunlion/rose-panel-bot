@@ -9166,7 +9166,7 @@ describe('Theme presets & frosted glass dock style', () => {
       navOrder: DEFAULT_NAV_ORDER,
       themePreset: 'rose',
       dockStyle: 'solid',
-      petSpecies: 'bunny',
+      petSpecies: 'off',
       petWidget: 'auto',
       petTabs: ['profile', 'sites'],
       petGreeting: '',
@@ -9181,7 +9181,7 @@ describe('Theme presets & frosted glass dock style', () => {
       navOrder: DEFAULT_NAV_ORDER,
       themePreset: 'rose',
       dockStyle: 'solid',
-      petSpecies: 'bunny',
+      petSpecies: 'off',
       petWidget: 'auto',
       petTabs: ['profile', 'sites'],
       petGreeting: '',
@@ -10825,7 +10825,7 @@ describe('In-panel signed music streaming proxy & Pixel Pet UI config', () => {
     const env = { TOPIC_MAP: kv, BOT_TOKEN: '123456:TEST_TOKEN', ADMIN_IDS: '99999' };
 
     const defaults = await loadPanelConfig(env);
-    expect(defaults.ui.petSpecies).toBe('bunny');
+    expect(defaults.ui.petSpecies).toBe('off');
     expect(defaults.ui.petWidget).toBe('auto');
     expect(defaults.ui.petTabs).toEqual(['profile', 'sites']);
     expect(defaults.ui.petGreeting).toBe('');
@@ -10833,19 +10833,19 @@ describe('In-panel signed music streaming proxy & Pixel Pet UI config', () => {
     const saved = await savePanelConfig(env, {
       ui: {
         petSpecies: 'shiba',
-        petWidget: 'pet',
+        petWidget: 'player',
         petTabs: ['profile', 'sites', 'probe', 'bogus_tab', 'sites'],
         petGreeting: '   主人正在写代码   \n  欢迎留言   ',
       },
     });
     expect(saved.ui.petSpecies).toBe('shiba');
-    expect(saved.ui.petWidget).toBe('pet');
+    expect(saved.ui.petWidget).toBe('player');
     expect(saved.ui.petTabs).toEqual(['profile', 'sites', 'probe']);
     expect(saved.ui.petGreeting).toBe('主人正在写代码 欢迎留言');
 
     const pub = sanitizePublicConfig(saved, env, false, 'https://panel.test');
     expect(pub.ui.petSpecies).toBe('shiba');
-    expect(pub.ui.petWidget).toBe('pet');
+    expect(pub.ui.petWidget).toBe('player');
     expect(pub.ui.petTabs).toEqual(['profile', 'sites', 'probe']);
     expect(pub.ui.petGreeting).toBe('主人正在写代码 欢迎留言');
 
@@ -10853,7 +10853,7 @@ describe('In-panel signed music streaming proxy & Pixel Pet UI config', () => {
     const fallback = await savePanelConfig(env, {
       ui: { petSpecies: 'dragon', petWidget: 'invalid', petTabs: [] },
     });
-    expect(fallback.ui.petSpecies).toBe('bunny');
+    expect(fallback.ui.petSpecies).toBe('off');
     expect(fallback.ui.petWidget).toBe('auto');
     expect(fallback.ui.petTabs).toEqual([]);
   });
@@ -11014,7 +11014,14 @@ describe('In-panel signed music streaming proxy & Pixel Pet UI config', () => {
       expect(retryRes.headers.get('Content-Range')).toBe('bytes 10-19/4096');
       expect(getFileCalls).toBe(2);
 
-      // 6. Oversized >20MB track returns 413 FILE_TOO_LARGE
+      // 6. Oversized >20MB track returns 413 FILE_TOO_LARGE (both GET and HEAD probe)
+      const hugeHeadRes = await worker.fetch(
+        new Request(`https://panel.test${tracks[1].streamUrl}`, { method: 'HEAD' }),
+        env
+      );
+      expect(hugeHeadRes.status).toBe(413);
+      expect(hugeHeadRes.headers.get('X-Audio-Reason')).toBe('FILE_TOO_LARGE');
+
       const hugeRes = await worker.fetch(
         new Request(`https://panel.test${tracks[1].streamUrl}`),
         env
