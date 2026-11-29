@@ -231,6 +231,7 @@ export default function App() {
   });
   const [deepVisitorId, setDeepVisitorId] = useState('');
   const [visitorFilterPreset, setVisitorFilterPreset] = useState('');
+  const [openBlockedLogsPending, setOpenBlockedLogsPending] = useState(false);
   const [settingsSection, setSettingsSection] = useState(null);
   const [appearancePreview, setAppearancePreview] = useState(null);
   const launchHandledRef = useRef(false);
@@ -873,6 +874,9 @@ export default function App() {
               if (tab === 'visitors' && opts?.filter) {
                 setVisitorFilterPreset(opts.filter);
               }
+              if (tab === 'visitors' && opts?.openBlockedLogs) {
+                setOpenBlockedLogsPending(true);
+              }
               switchTab(tab);
             }}
             onStatusUpdated={(updatedRes) =>
@@ -915,6 +919,7 @@ export default function App() {
         {effectiveTab === 'probe' && (
           <ProbeTab
             probeConfig={bootstrap?.config?.probe}
+            timezoneOffsetHours={bootstrap?.config?.community?.timezoneOffsetHours ?? 8}
             isAdmin={isAdmin}
             onOpenSettings={(sec) => setSettingsSection(sec)}
             onToast={showToast}
@@ -926,12 +931,16 @@ export default function App() {
             d1Bound={Boolean(bootstrap?.adminConfig?.d1Bound)}
             initialVisitorId={deepVisitorId}
             initialFilter={visitorFilterPreset}
+            initialOpenBlockedLogs={openBlockedLogsPending}
             initialVisitStats={bootstrap?.visitStats || null}
             initialBlockedSpamCount={bootstrap?.blockedSpamCount || 0}
             initialBlockedToday={bootstrap?.blockedToday || 0}
+            initialBlockedUniqueUsers={bootstrap?.blockedUniqueUsers || 0}
+            initialBlockedUniqueUsersCapped={Boolean(bootstrap?.blockedUniqueUsersCapped)}
             onOpenSettings={(sec) => setSettingsSection(sec)}
             onClearInitial={() => setDeepVisitorId('')}
             onClearInitialFilter={() => setVisitorFilterPreset('')}
+            onClearInitialBlockedLogs={() => setOpenBlockedLogsPending(false)}
             onStatsSync={(patch) => {
               setBootstrap((prev) =>
                 prev
@@ -949,6 +958,12 @@ export default function App() {
                         : {}),
                       ...(typeof patch.blockedToday === 'number'
                         ? { blockedToday: patch.blockedToday }
+                        : {}),
+                      ...(typeof patch.blockedUniqueUsers === 'number'
+                        ? { blockedUniqueUsers: patch.blockedUniqueUsers }
+                        : {}),
+                      ...(typeof patch.blockedUniqueUsersCapped === 'boolean'
+                        ? { blockedUniqueUsersCapped: patch.blockedUniqueUsersCapped }
                         : {}),
                     }
                   : prev

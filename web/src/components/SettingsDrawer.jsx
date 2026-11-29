@@ -2401,6 +2401,33 @@ export default function SettingsDrawer({
             <div className="list-row">
               <div className="row-main">
                 <div className="row-title" style={{ fontSize: 14 }}>
+                  {L('对访客公开残值与到期时间', 'Show Billing & Expiry to Visitors')}
+                </div>
+                <div className="row-desc wrap">
+                  {L(
+                    '默认仅站长可见，防止暴露主机价格与续费周期；开启后访客也能看到节点剩余天数与剩余价值（Komari 探针生效）',
+                    'Owner-only by default to keep VPS costs private; enable to show remaining days & value to public visitors (Komari)'
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                className={`switch ${draft.probe.billingVisibility === 'public' ? 'on' : ''}`}
+                onClick={() =>
+                  updateField(
+                    'probe',
+                    'billingVisibility',
+                    draft.probe.billingVisibility === 'public' ? 'admin' : 'public'
+                  )
+                }
+              >
+                <span className="switch-knob" />
+              </button>
+            </div>
+
+            <div className="list-row">
+              <div className="row-main">
+                <div className="row-title" style={{ fontSize: 14 }}>
                   {L('演示模式（未填地址时展示示例节点）', 'Demo Mode (show sample nodes)')}
                 </div>
                 <div className="row-desc wrap">

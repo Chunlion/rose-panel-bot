@@ -9,16 +9,22 @@ import {
 } from '../src/worker/alerts.js';
 import {
   BLOCKED_DAILY_TTL_SECONDS,
+  BLOCKED_LOG_KEY,
+  MAX_BLOCKED_LOGS,
   assessIncomingRisk,
   assessProbationRisk,
   checkCasBlacklist,
   formatProbationReasons,
   getBlockedDateKey,
   getBlockedSpamCount,
+  getBlockedSpamOverview,
   getBlockedSpamToday,
+  getBlockedUniqueCount,
   isDomainAllowed,
   normalizeAntiSpamText,
+  purgeBlockedUserRecords,
   recordBlockedSpam,
+  sanitizeBlockedLogText,
 } from '../src/worker/antispam.js';
 import {
   MEDIA_TOKEN_BUCKET_SECONDS,
@@ -89,11 +95,13 @@ import {
   saveDmMessageMap,
 } from '../src/worker/inbox.js';
 import worker, { WEBHOOK_ALLOWED_UPDATES } from '../src/worker/index.js';
-import { apiRequest } from '../web/src/lib/api.js';
+import { apiRequest, formatTimeAgo } from '../web/src/lib/api.js';
 import {
+  bucketKomariPingRecords,
   fetchKomariStatus,
   fetchProbeStatus,
   getDemoKomariNodes,
+  normalizeKomariBilling,
   normalizeKomariLatencyMap,
   normalizeNodeMetrics,
 } from '../src/worker/komari.js';
@@ -7560,6 +7568,8 @@ describe('Cloudflare D1 storage layer, schema idempotency, map fallback & daily 
       .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
       .all();
     expect(tablesRes.results.map((r) => r.name)).toEqual([
+      'blocked_logs',
+      'blocked_users',
       'dm_map',
       'message_links',
       'messages',
@@ -11799,9 +11809,14 @@ describe('Security & stability hardening (v2.3.1)', () => {
         'https://panel.test'
       );
     }
-    // 1st hit writes kw_spam_cool + 2 spam stat keys = 3 KV puts; hits 2..10 do ZERO KV writes!
-    expect(kvOnly.putCount).toBe(3);
+    // 1st hit writes kw_spam_cool + 2 spam stat keys + stats:blocked_log = 4 KV puts; hits 2..10 do ZERO KV writes!
+    expect(kvOnly.putCount).toBe(4);
     expect(await getBlockedSpamCount(envKv)).toBe(1);
+    const kvOverview = await getBlockedSpamOverview(envKv);
+    expect(kvOverview.uniqueUsers).toBe(1);
+    expect(kvOverview.logs).toHaveLength(1);
+    expect(kvOverview.logs[0].reason).toBe('keyword');
+    expect(kvOverview.logs[0].uid).toBe('94001');
 
     // Part B: D1 mode — recordBlockedSpam writes 0 KV ops and preserves legacy KV baseline
     const kvWithD1 = makeCountedKV();
@@ -12105,6 +12120,498 @@ describe('Bilingual Panel Language (zh / en / auto)', () => {
     expect(describeDaylightStage(0.95, 'en').short).toBe('Day');
     expect(describeDaylightStage(0.05, 'en').short).toBe('Night');
     expect(formatSourceLabel('src_poster', 'en')).toBe('Share Poster');
+  });
+});
+
+describe('Per-owner unique blocked user count & recent 20 blocked logs', () => {
+  for (const mode of ['kv', 'd1']) {
+    it(`tracks deduplicated unique users, throttles same-(uid,reason) floods, caps at 20 logs, sanitizes attacker input, and purges on full clear [${mode}]`, async () => {
+      const kv = createMemoryKV();
+      const db = mode === 'd1' ? createD1Shim() : undefined;
+      const env = { TOPIC_MAP: kv, ...(db ? { DB: db } : {}), BOT_TOKEN: '123456:BLK', ADMIN_IDS: '10001' };
+      const cfg = DEFAULT_CONFIG;
+      const baseMs = Date.parse('2026-11-29T10:00:00Z');
+
+      // Sanitization strips control chars, bidi overrides, zero-width chars, and truncates to <= 80 chars
+      const dirty = `Hi\u202E\u200B\u0007${'x'.repeat(120)}`;
+      const cleaned = sanitizeBlockedLogText(dirty, 80);
+      expect(cleaned.length).toBeLessThanOrEqual(80);
+      expect(/[\u202E\u200B\u0007]/.test(cleaned)).toBe(false);
+
+      // Edit-guard flood from same UID within 60s increments total/today counters on every hit
+      // while writing only ONE log row and counting only ONE unique user
+      await recordBlockedSpam(env, cfg, new Date(baseMs), {
+        reason: 'edit_guard',
+        user: { id: 70001, first_name: 'Spam\u202EBot', username: '@spammer1' },
+        detail: 'link',
+        preview: 'https://evil.example/claim-free-usdt',
+      });
+      await recordBlockedSpam(env, cfg, new Date(baseMs + 5000), {
+        reason: 'edit_guard',
+        user: { id: 70001, first_name: 'SpamBot', username: 'spammer1' },
+        detail: 'link',
+        preview: 'https://evil.example/second-edit',
+      });
+      // Different reason from same UID still logs a row without incrementing uniqueUsers
+      await recordBlockedSpam(env, cfg, new Date(baseMs + 10000), {
+        reason: 'cas',
+        user: { id: 70001, first_name: 'SpamBot', username: 'spammer1' },
+        preview: '/start',
+      });
+
+      const mid = await getBlockedSpamOverview(env, cfg, new Date(baseMs + 15000));
+      expect(mid.total).toBe(3);
+      expect(mid.today).toBe(3);
+      expect(mid.uniqueUsers).toBe(1);
+      expect(mid.logs).toHaveLength(2);
+      expect(mid.logs[0].reason).toBe('cas');
+      expect(mid.logs[1].reason).toBe('edit_guard');
+      expect(mid.logs[1].username).toBe('spammer1');
+      expect(/[\u202E]/.test(mid.logs[1].name)).toBe(false);
+
+      // Same-ms ties + >20 logs prune deterministically to latest 20
+      const tieMs = baseMs + 120_000;
+      for (let i = 1; i <= 24; i += 1) {
+        await recordBlockedSpam(env, cfg, new Date(tieMs), {
+          reason: 'keyword',
+          uid: String(71000 + i),
+          name: `Bot ${i}`,
+          detail: 'ad',
+          preview: `promo #${i}`,
+        });
+      }
+
+      const full = await getBlockedSpamOverview(env, cfg, new Date(tieMs));
+      expect(full.uniqueUsers).toBe(25);
+      expect(full.logs).toHaveLength(MAX_BLOCKED_LOGS);
+      // Most recent entry is retained at head after tie-break prune
+      expect(full.logs[0].uid).toBe('71024');
+
+      // Full purge removes that UID's blocked_logs entries (name/preview) while preserving lifetime uniqueUsers
+      await purgeBlockedUserRecords(env, '71024');
+      const afterPurge = await getBlockedSpamOverview(env, cfg, new Date(tieMs));
+      expect(afterPurge.logs.some((l) => l.uid === '71024')).toBe(false);
+      expect(afterPurge.uniqueUsers).toBe(25);
+
+      // formatTimeAgo handles numeric epoch ms timestamps cleanly (prevents "Unknown" on blocked-log rows)
+      expect(formatTimeAgo(Date.now() - 120_000, 'zh')).toBe('2 分钟前');
+      expect(formatTimeAgo(Date.now() - 120_000, 'en')).toBe('2m ago');
+    });
+  }
+
+  it('idempotently merges legacy KV blocked logs into D1 without double-counting even after transient D1 fallback', async () => {
+    const kv = createMemoryKV();
+    const envKvOnly = { TOPIC_MAP: kv };
+    const t0 = Date.parse('2026-11-29T08:00:00Z');
+    await recordBlockedSpam(envKvOnly, DEFAULT_CONFIG, new Date(t0), {
+      reason: 'cas',
+      uid: '80001',
+      name: 'Legacy Spammer',
+      preview: 'old ad',
+    });
+    await recordBlockedSpam(envKvOnly, DEFAULT_CONFIG, new Date(t0 + 1000), {
+      reason: 'keyword',
+      uid: '80002',
+      name: 'Legacy Two',
+      preview: 'old kw',
+    });
+
+    // Upgrade to D1 on the same KV
+    const db = createD1Shim();
+    const envD1 = { TOPIC_MAP: kv, DB: db };
+    // Repeat block of 80001 + brand new 80003 in D1
+    await recordBlockedSpam(envD1, DEFAULT_CONFIG, new Date(t0 + 120_000), {
+      reason: 'keyword',
+      uid: '80001',
+      name: 'Legacy Spammer',
+      preview: 'repeat in d1',
+    });
+    await recordBlockedSpam(envD1, DEFAULT_CONFIG, new Date(t0 + 121_000), {
+      reason: 'honeypot',
+      uid: '80003',
+      name: 'D1 New',
+      preview: 'trap',
+    });
+
+    // Repeated reads must remain idempotent and deduplicate 80001 across KV & D1 (3 unique, not 4!)
+    const ov1 = await getBlockedSpamOverview(envD1, DEFAULT_CONFIG, new Date(t0 + 125_000));
+    const ov2 = await getBlockedSpamOverview(envD1, DEFAULT_CONFIG, new Date(t0 + 125_000));
+    expect(ov1.uniqueUsers).toBe(3);
+    expect(ov2.uniqueUsers).toBe(3);
+    expect(ov1.total).toBe(4);
+    expect(ov1.logs.map((l) => l.uid)).toEqual(['80003', '80001', '80002', '80001']);
+
+    // Simulate a later transient D1 fallback writing a new entry into KV
+    await recordBlockedSpam(envKvOnly, DEFAULT_CONFIG, new Date(t0 + 200_000), {
+      reason: 'verify_fail',
+      uid: '80004',
+      name: 'Fallback User',
+      preview: 'fallback',
+    });
+    const ov3 = await getBlockedSpamOverview(envD1, DEFAULT_CONFIG, new Date(t0 + 205_000));
+    expect(ov3.uniqueUsers).toBe(4);
+    expect(ov3.logs[0].uid).toBe('80004');
+    expect((await getBlockedUniqueCount(envD1)).uniqueUsers).toBe(4);
+  });
+
+  it('enforces admin-only auth on /api/admin/blocked-logs and omits blockedUniqueUsers from guest /api/bootstrap', async () => {
+    const kv = createMemoryKV();
+    const db = createD1Shim();
+    const env = { TOPIC_MAP: kv, DB: db, BOT_TOKEN: '123456:TEST_BLK', ADMIN_IDS: '10001', DEV_PREVIEW: 'true' };
+
+    await upsertVisitorProfile(env, { id: 81001, first_name: 'KnownSpammer', username: 'knownsp' });
+    await kv.put('banned:81001', '1');
+    await recordBlockedSpam(env, DEFAULT_CONFIG, {
+      reason: 'cas',
+      uid: '81001',
+      preview: 'cas hit',
+    });
+    await recordBlockedSpam(env, DEFAULT_CONFIG, {
+      reason: 'keyword',
+      uid: '81002',
+      name: 'NoProfileUser',
+      detail: 'free-u',
+      preview: 'free-u promo',
+    });
+
+    // Guest is blocked from /api/admin/blocked-logs and never sees blockedUniqueUsers in /api/bootstrap
+    const guestLogsRes = await worker.fetch(
+      new Request('http://localhost:8787/api/admin/blocked-logs', { headers: { 'X-Dev-Role': 'visitor' } }),
+      env
+    );
+    expect(guestLogsRes.status).toBe(403);
+
+    const guestBootRes = await worker.fetch(
+      new Request('http://localhost:8787/api/bootstrap', { headers: { 'X-Dev-Role': 'visitor' } }),
+      env
+    );
+    const guestBoot = await guestBootRes.json();
+    expect(guestBoot.blockedUniqueUsers).toBeUndefined();
+
+    // Admin gets enriched logs with hasProfile, banned, and fallback name lookup
+    const adminLogsRes = await worker.fetch(
+      new Request('http://localhost:8787/api/admin/blocked-logs', { headers: { 'X-Dev-Role': 'admin' } }),
+      env
+    );
+    expect(adminLogsRes.status).toBe(200);
+    const adminLogs = await adminLogsRes.json();
+    expect(adminLogs.ok).toBe(true);
+    expect(adminLogs.uniqueUsers).toBe(2);
+    expect(adminLogs.logs).toHaveLength(2);
+    const row1 = adminLogs.logs.find((l) => l.uid === '81001');
+    const row2 = adminLogs.logs.find((l) => l.uid === '81002');
+    expect(row1.hasProfile).toBe(true);
+    expect(row1.banned).toBe(true);
+    expect(row1.name).toBe('KnownSpammer');
+    expect(row2.hasProfile).toBe(false);
+    expect(row2.banned).toBe(false);
+
+    const adminBootRes = await worker.fetch(
+      new Request('http://localhost:8787/api/bootstrap', { headers: { 'X-Dev-Role': 'admin' } }),
+      env
+    );
+    const adminBoot = await adminBootRes.json();
+    expect(adminBoot.blockedUniqueUsers).toBe(2);
+  });
+});
+
+describe('Probe billing (Komari-only) & 12-slot ping latency heatmap', () => {
+  it('normalizes Komari billing edge cases cleanly and never attaches billing to non-Komari generic JSON probes', () => {
+    const nowMs = Date.parse('2026-11-29T12:00:00Z');
+    expect(
+      normalizeKomariBilling(
+        { price: -1, billing_cycle: 30, currency: '$', expired_at: '2226-09-05T00:00:00Z', auto_renewal: true },
+        nowMs
+      )
+    ).toEqual({
+      isFree: true,
+      price: null,
+      currency: '$',
+      billingCycle: 30,
+      expiredAt: null,
+      isLongTerm: true,
+      autoRenewal: true,
+    });
+
+    // price=0 with real expiry keeps expiredAt without pretending to be free
+    const zeroPriceWithExp = normalizeKomariBilling(
+      { price: 0, billing_cycle: 30, currency: '¥', expired_at: '2026-12-20T00:00:00Z' },
+      nowMs
+    );
+    expect(zeroPriceWithExp.isFree).toBe(false);
+    expect(zeroPriceWithExp.price).toBeNull();
+    expect(zeroPriceWithExp.expiredAt).toBe('2026-12-20T00:00:00.000Z');
+
+    // Go zero-time and unset price returns null
+    expect(
+      normalizeKomariBilling({ price: 0, billing_cycle: 0, expired_at: '0001-01-01T00:00:00Z' }, nowMs)
+    ).toBeNull();
+
+    // Paid node truncates long currency text and keeps exact 2-decimal price
+    const paid = normalizeKomariBilling(
+      { price: 12.345, billing_cycle: 365, currency: 'USDTEXTRA', expired_at: '2027-05-01T00:00:00Z' },
+      nowMs
+    );
+    expect(paid.price).toBe(12.35);
+    expect(paid.currency).toBe('USDT');
+    expect(paid.billingCycle).toBe(365);
+
+    // Shared normalizeNodeMetrics must never invent billing
+    const shared = normalizeNodeMetrics({ uuid: 'x', name: 'Generic', price: 99 });
+    expect(shared.billing).toBeUndefined();
+  });
+
+  it('buckets ping records onto aligned 5-min slots, separating 100% outage [null, 100] from empty null slots', () => {
+    // 12:02:30Z -> aligned endBoundary = 12:05:00Z, slotStart = 11:05:00Z (12 x 5m slots)
+    const nowMs = Date.parse('2026-11-29T12:02:30Z');
+    const res = bucketKomariPingRecords(
+      [
+        // Slot 0 (11:05-11:10): two healthy samples -> avg 50, loss 0
+        { task_id: 8, time: '2026-11-29T11:06:00Z', value: 40 },
+        { task_id: 8, time: '2026-11-29T11:08:00Z', value: 60 },
+        // Slot 1 (11:10-11:15): no samples -> null
+        // Slot 2 (11:15-11:20): 100% loss (-1) -> [null, 100] (NEVER null!)
+        { task_id: 8, time: '2026-11-29T11:16:00Z', value: -1 },
+        { task_id: 8, time: '2026-11-29T11:18:00Z', value: -1 },
+        // Slot 3 (11:20-11:25): 1 ok (120) + 1 fail (-1) -> [120, 50]
+        { task_id: 8, time: '2026-11-29T11:21:00Z', value: 120 },
+        { task_id: 8, time: '2026-11-29T11:22:00Z', value: -1 },
+        // Clock-ahead sample (+1 min past endBoundary) clamps into newest slot 11
+        { task_id: 8, time: '2026-11-29T12:06:00Z', value: 88 },
+      ],
+      { nowMs }
+    );
+
+    expect(res.slotMs).toBe(300_000);
+    expect(res.slotStart).toBe(Date.parse('2026-11-29T11:05:00Z'));
+    const slots = res.byTask['8'];
+    expect(slots).toHaveLength(12);
+    expect(slots[0]).toEqual([50, 0]);
+    expect(slots[1]).toBeNull();
+    expect(slots[2]).toEqual([null, 100]);
+    expect(slots[3]).toEqual([120, 50]);
+    expect(slots[11]).toEqual([88, 0]);
+
+    // Ascending arrays exceeding 2500 records keep the newest tail instead of dropping latest slots
+    const bigAsc = [];
+    for (let i = 0; i < 2500; i += 1) {
+      bigAsc.push({
+        task_id: 9,
+        time: new Date(Date.parse('2026-11-29T11:06:00Z') + i * 1200).toISOString(),
+        value: 30,
+      });
+    }
+    for (let i = 0; i < 100; i += 1) {
+      bigAsc.push({
+        task_id: 9,
+        time: new Date(Date.parse('2026-11-29T12:01:00Z') + i * 1000).toISOString(),
+        value: 99,
+      });
+    }
+    const bigRes = bucketKomariPingRecords(bigAsc, { nowMs });
+    expect(bigRes.byTask['9'][11]).toEqual([99, 0]);
+  });
+
+  it('keeps 15-second Komari rpc2 probe cache working when no ping tasks exist', async () => {
+    const origFetch = globalThis.fetch;
+    let fetchCount = 0;
+    globalThis.fetch = vi.fn(async (_url, opts) => {
+      fetchCount += 1;
+      const body = JSON.parse(opts?.body || '{}');
+      if (body.method === 'common:getNodes') {
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { n1: { name: 'Plain Node' } } }), {
+          status: 200,
+        });
+      }
+      if (body.method === 'common:getNodesLatestStatus') {
+        return new Response(
+          JSON.stringify({ jsonrpc: '2.0', id: 2, result: { n1: { online: true, cpu: 10, uptime: 100 } } }),
+          { status: 200 }
+        );
+      }
+      if (body.method === 'public:getPingMetricStats') {
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { stats: [] } }), { status: 200 });
+      }
+      if (body.method === 'public:getPublicPingTasks') {
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: 2, result: [] }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    try {
+      const kv = createMemoryKV();
+      const env = { TOPIC_MAP: kv };
+      const probeCfg = { ...DEFAULT_CONFIG.probe, url: 'https://komari-noping.example.com' };
+
+      const first = await fetchProbeStatus(env, probeCfg);
+      expect(first.cached).toBeUndefined();
+      expect(first.nodes).toHaveLength(1);
+      const callsAfterFirst = fetchCount;
+
+      const second = await fetchProbeStatus(env, probeCfg);
+      expect(second.cached).toBe(true);
+      expect(fetchCount).toBe(callsAfterFirst);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('reuses 5-min heatmap slots across 15s metric refreshes, skips slots when includeSlots:false, and isolates billing/hidden nodes between admin and public cache reads in both orderings', async () => {
+    const origFetch = globalThis.fetch;
+    let getRecordsCalls = 0;
+
+    globalThis.fetch = vi.fn(async (_url, opts) => {
+      const body = JSON.parse(opts?.body || '{}');
+      if (body.method === 'common:getNodes') {
+        return new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            result: {
+              'n-pub': {
+                name: 'Tokyo Public',
+                region: '🇯🇵',
+                price: 10,
+                billing_cycle: 30,
+                currency: '$',
+                expired_at: '2026-12-15T00:00:00Z',
+                auto_renewal: true,
+              },
+              'n-hid': {
+                name: 'Secret Node',
+                region: '🇸🇬',
+                hidden: true,
+                price: 50,
+                billing_cycle: 30,
+                currency: '$',
+                expired_at: '2026-12-20T00:00:00Z',
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (body.method === 'common:getNodesLatestStatus') {
+        return new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: 2,
+            result: {
+              'n-pub': { online: true, cpu: 12, ram: 100, ram_total: 1000, uptime: 3600 },
+              'n-hid': { online: true, cpu: 5, ram: 50, ram_total: 1000, uptime: 3600 },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (body.method === 'public:getPingMetricStats') {
+        return new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            result: {
+              stats: [
+                { entity_id: 'n-pub', task_id: '17', name: '浙江移动', type: 'tcp', avg: 48, min: 40, max: 60, latest: 46, loss: 0 },
+              ],
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (body.method === 'public:getPublicPingTasks') {
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: 2, result: [] }), { status: 200 });
+      }
+      if (body.method === 'common:getRecords') {
+        getRecordsCalls += 1;
+        return new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            result: {
+              records: [{ task_id: 17, time: new Date().toISOString(), value: 46 }],
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    try {
+      // 1. includeSlots: false (cron / test path) makes ZERO common:getRecords calls
+      const kvAlerts = createMemoryKV();
+      await fetchProbeStatus(
+        { TOPIC_MAP: kvAlerts },
+        { ...DEFAULT_CONFIG.probe, url: 'https://komari.example.com' },
+        { forceRefresh: true, skipCacheWrite: true, includeSlots: false }
+      );
+      expect(getRecordsCalls).toBe(0);
+
+      // 2. Ordering A: Admin populates shared cache first -> Visitor gets stripped billing & no hidden nodes
+      const kvA = createMemoryKV();
+      const envA = { TOPIC_MAP: kvA, BOT_TOKEN: '123456:TEST_PROBE', ADMIN_IDS: '10001', DEV_PREVIEW: 'true' };
+      await savePanelConfig(envA, {
+        probe: { provider: 'komari', url: 'https://komari.example.com', visibility: 'public', billingVisibility: 'admin' },
+      });
+
+      const adminFirst = await (
+        await worker.fetch(new Request('http://localhost:8787/api/probe', { headers: { 'X-Dev-Role': 'admin' } }), envA)
+      ).json();
+      expect(getRecordsCalls).toBe(1);
+      expect(adminFirst.nodes).toHaveLength(2);
+      const adminPub = adminFirst.nodes.find((n) => n.uuid === 'n-pub');
+      expect(adminPub.billing.price).toBe(10);
+      expect(adminPub.latency[0].slots).toHaveLength(12);
+
+      const visitorSecond = await (
+        await worker.fetch(new Request('http://localhost:8787/api/probe', { headers: { 'X-Dev-Role': 'visitor' } }), envA)
+      ).json();
+      expect(visitorSecond.cached).toBe(true);
+      expect(visitorSecond.nodes).toHaveLength(1);
+      expect(visitorSecond.nodes[0].uuid).toBe('n-pub');
+      expect(visitorSecond.nodes[0].billing).toBeUndefined();
+      expect(visitorSecond.nodes[0].latency[0].slots).toHaveLength(12);
+
+      // Expire the 15s metric cache while keeping 5-min slotsFetchedAt fresh -> metric refreshes with 0 getRecords calls!
+      const rawCache = JSON.parse(await kvA.get('cache:komari_probe'));
+      rawCache.cachedAt = Date.now() - 30_000;
+      await kvA.put('cache:komari_probe', JSON.stringify(rawCache));
+      const refreshed = await (
+        await worker.fetch(new Request('http://localhost:8787/api/probe', { headers: { 'X-Dev-Role': 'admin' } }), envA)
+      ).json();
+      expect(getRecordsCalls).toBe(1); // Reused 5-min slots with ZERO new getRecords calls!
+      expect(refreshed.nodes.find((n) => n.uuid === 'n-pub').latency[0].slots).toHaveLength(12);
+
+      // 3. Ordering B: Visitor populates shared cache first -> Admin still receives full billing on cache hit!
+      const kvB = createMemoryKV();
+      const envB = { TOPIC_MAP: kvB, BOT_TOKEN: '123456:TEST_PROBE', ADMIN_IDS: '10001', DEV_PREVIEW: 'true' };
+      await savePanelConfig(envB, {
+        probe: { provider: 'komari', url: 'https://komari.example.com', visibility: 'public', billingVisibility: 'admin' },
+      });
+
+      const visitorFirst = await (
+        await worker.fetch(new Request('http://localhost:8787/api/probe', { headers: { 'X-Dev-Role': 'visitor' } }), envB)
+      ).json();
+      expect(visitorFirst.nodes).toHaveLength(1);
+      expect(visitorFirst.nodes[0].billing).toBeUndefined();
+
+      const adminSecond = await (
+        await worker.fetch(new Request('http://localhost:8787/api/probe', { headers: { 'X-Dev-Role': 'admin' } }), envB)
+      ).json();
+      expect(adminSecond.cached).toBe(true);
+      expect(adminSecond.nodes).toHaveLength(2);
+      expect(adminSecond.nodes.find((n) => n.uuid === 'n-pub').billing.price).toBe(10);
+
+      // Enabling billingVisibility='public' exposes billing to visitors while still keeping hidden nodes private
+      await savePanelConfig(envB, { probe: { billingVisibility: 'public' } });
+      const visitorPublic = await (
+        await worker.fetch(new Request('http://localhost:8787/api/probe', { headers: { 'X-Dev-Role': 'visitor' } }), envB)
+      ).json();
+      expect(visitorPublic.nodes).toHaveLength(1);
+      expect(visitorPublic.nodes[0].billing.price).toBe(10);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });
 

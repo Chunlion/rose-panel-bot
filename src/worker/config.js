@@ -233,6 +233,7 @@ export const DEFAULT_CONFIG = {
     cacheTtlSeconds: 15,
     demoMode: false,
     visibility: 'public', // public | private
+    billingVisibility: 'admin', // admin | public (price, expiry & remaining value default to owner-only)
     alerts: structuredClone(DEFAULT_PROBE_ALERTS),
   },
   community: {
@@ -595,6 +596,7 @@ export function mergeConfig(base, override) {
     cloned.profile.showPoweredBy =
       cloned.profile.showPoweredBy === undefined ? true : Boolean(cloned.profile.showPoweredBy);
     cloned.probe.visibility = cloned.probe.visibility === 'private' ? 'private' : 'public';
+    cloned.probe.billingVisibility = cloned.probe.billingVisibility === 'public' ? 'public' : 'admin';
     cloned.probe.provider = PROBE_PROVIDER_IDS.includes(cloned.probe.provider) ? cloned.probe.provider : 'komari';
     cloned.probe.alerts = normalizeProbeAlerts(DEFAULT_PROBE_ALERTS, cloned.probe.alerts);
     cloned.pmBot.chatRetentionDays = normalizeChatRetentionDays(cloned.pmBot?.chatRetentionDays);
@@ -620,6 +622,7 @@ export function mergeConfig(base, override) {
     alerts: normalizeProbeAlerts(base.probe?.alerts, override.probe?.alerts),
   };
   mergedProbe.visibility = mergedProbe.visibility === 'private' ? 'private' : 'public';
+  mergedProbe.billingVisibility = mergedProbe.billingVisibility === 'public' ? 'public' : 'admin';
   mergedProbe.provider = PROBE_PROVIDER_IDS.includes(mergedProbe.provider) ? mergedProbe.provider : 'komari';
   const mergedProfile = {
     ...base.profile,
@@ -874,6 +877,7 @@ export async function savePanelConfig(env, nextConfig) {
 
     // Clamp numeric settings
     merged.probe.cacheTtlSeconds = Math.min(Math.max(Number(merged.probe.cacheTtlSeconds) || 15, 5), 300);
+    merged.probe.billingVisibility = merged.probe.billingVisibility === 'public' ? 'public' : 'admin';
     merged.probe.alerts = normalizeProbeAlerts(DEFAULT_PROBE_ALERTS, merged.probe.alerts);
     const rawSiteOrigin = String(merged.siteOrigin || '').trim().replace(/\/+$/, '');
     merged.siteOrigin = /^https:\/\/[^\s/]+$/i.test(rawSiteOrigin) ? rawSiteOrigin.slice(0, 200) : '';
@@ -1123,6 +1127,7 @@ export function sanitizePublicConfig(config, env, isAdmin = false, requestOrigin
           title: '',
           demoMode: false,
           visibility: 'private',
+          billingVisibility: 'admin',
         }
       : {
           provider: config.probe.provider,
@@ -1131,10 +1136,14 @@ export function sanitizePublicConfig(config, env, isAdmin = false, requestOrigin
           title: config.probe.title,
           demoMode: Boolean(config.probe.demoMode),
           visibility: config.probe.visibility === 'private' ? 'private' : 'public',
+          billingVisibility: config.probe.billingVisibility === 'public' ? 'public' : 'admin',
         },
     community: {
       enableCheckin: Boolean(config.community.enableCheckin),
       showBadges: config.community?.showBadges !== false,
+      timezoneOffsetHours: Number.isFinite(Number(config.community?.timezoneOffsetHours))
+        ? Number(config.community.timezoneOffsetHours)
+        : 8,
       currencyName: config.community.currencyName,
       groupTitle: config.community.groupTitle,
       dailyMinPoints: config.community.dailyMinPoints,

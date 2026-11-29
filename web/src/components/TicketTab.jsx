@@ -529,7 +529,7 @@ function TicketTab({
         <button
           type="button"
           className="admin-todo-item"
-          onClick={() => onNavigate('visitors')}
+          onClick={() => onNavigate('visitors', { openBlockedLogs: true })}
         >
           <span className="admin-todo-num">{blockedToday || 0}</span>
           <span className="admin-todo-label">{L('今日拦截', 'Blocked')}</span>
