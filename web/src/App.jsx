@@ -140,16 +140,81 @@ function saveCachedBootstrap(data) {
   }
 }
 
-function WallpaperLayer({ wallpaper, active }) {
-  const src = active && wallpaper?.enabled && wallpaper?.src ? String(wallpaper.src) : '';
+function pickSessionWallpaperSrc(wallpaper, seed) {
+  if (!wallpaper?.enabled) return '';
+  const list =
+    Array.isArray(wallpaper.srcs) && wallpaper.srcs.length > 0
+      ? wallpaper.srcs.filter(Boolean)
+      : wallpaper.src
+        ? [wallpaper.src]
+        : [];
+  if (list.length === 0) return '';
+  const isRandom = wallpaper.random !== false;
+
+  if (list.length > 1 && isRandom) {
+    let lastIdx = -1;
+    try {
+      lastIdx = Number(localStorage.getItem('rosepanel_wp_last_idx') ?? -1);
+    } catch {}
+    let idx = Math.floor(Math.random() * list.length);
+    if (idx === lastIdx) {
+      idx = (idx + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+    }
+    try {
+      localStorage.setItem('rosepanel_wp_last_idx', String(idx));
+    } catch {}
+    return String(list[idx]);
+  }
+
+  const chosen = String(list[0]);
+  if (isRandom && /^https:\/\//i.test(chosen)) {
+    try {
+      const u = new URL(chosen);
+      u.searchParams.set('_r', String(seed || Date.now()));
+      return u.toString();
+    } catch {
+      return chosen;
+    }
+  }
+  return chosen;
+}
+
+function WallpaperLayer({ wallpaper, resolvedSrc, active }) {
+  const targetSrc = active && resolvedSrc ? String(resolvedSrc) : '';
   const blur = Math.min(Math.max(Number(wallpaper?.blur ?? 0), 0), 16);
   const veil = Math.min(Math.max(Number(wallpaper?.veil ?? 0), 0), 80);
-  const [loadedSrc, setLoadedSrc] = useState('');
-  const ready = Boolean(src && loadedSrc === src);
+  const [displaySrc, setDisplaySrc] = useState('');
+  const ready = Boolean(targetSrc && displaySrc);
 
+  // Preload & decode off-screen before swapping so initial paint and Shuffle transitions never flash blank
   useEffect(() => {
-    if (!src) setLoadedSrc('');
-  }, [src]);
+    if (!targetSrc) {
+      setDisplaySrc('');
+      return undefined;
+    }
+    if (targetSrc === displaySrc) return undefined;
+    let cancelled = false;
+    const img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    img.decoding = 'async';
+    const commit = () => {
+      if (!cancelled) setDisplaySrc(targetSrc);
+    };
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().then(commit, commit);
+      } else {
+        commit();
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) setDisplaySrc('');
+    };
+    img.src = targetSrc;
+    return () => {
+      cancelled = true;
+    };
+  }, [targetSrc]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
@@ -170,27 +235,17 @@ function WallpaperLayer({ wallpaper, active }) {
     };
   }, [ready, blur, veil]);
 
-  if (!src || typeof document === 'undefined' || !document.body) return null;
+  if (!ready || typeof document === 'undefined' || !document.body) return null;
 
   return createPortal(
-    <div className={`panel-wallpaper-layer ${ready ? 'ready' : ''}`} aria-hidden="true">
+    <div className="panel-wallpaper-layer ready" aria-hidden="true">
       <img
-        key={src}
-        src={src}
+        key={displaySrc}
+        src={displaySrc}
         alt=""
         className={`panel-wallpaper-img ${blur <= 0 ? 'sharp' : ''}`}
         referrerPolicy="no-referrer"
         decoding="async"
-        onLoad={(e) => {
-          const img = e.currentTarget;
-          const finish = () => setLoadedSrc(src);
-          if (typeof img.decode === 'function') {
-            img.decode().then(finish, finish);
-          } else {
-            finish();
-          }
-        }}
-        onError={() => setLoadedSrc('')}
       />
       <div className="panel-wallpaper-veil" />
     </div>,
@@ -349,6 +404,29 @@ export default function App() {
     appearancePreview?.petGreeting ?? bootstrap?.config?.ui?.petGreeting
   );
   const activeWallpaper = appearancePreview?.wallpaper ?? bootstrap?.config?.ui?.wallpaper ?? null;
+  const [wallpaperSeed, setWallpaperSeed] = useState(
+    () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+  );
+  const wallpaperPoolKey = useMemo(() => {
+    if (!activeWallpaper?.enabled) return '';
+    const srcs =
+      Array.isArray(activeWallpaper.srcs) && activeWallpaper.srcs.length > 0
+        ? activeWallpaper.srcs
+        : activeWallpaper.src
+          ? [activeWallpaper.src]
+          : [];
+    return `${activeWallpaper.random !== false ? '1' : '0'}|${srcs.join('\n')}`;
+  }, [activeWallpaper?.enabled, activeWallpaper?.random, activeWallpaper?.src, activeWallpaper?.srcs]);
+
+  const resolvedWallpaperSrc = useMemo(
+    () => pickSessionWallpaperSrc(activeWallpaper, wallpaperSeed),
+    [wallpaperPoolKey, wallpaperSeed]
+  );
+
+  const shuffleWallpaper = useCallback(() => {
+    haptic('light');
+    setWallpaperSeed(`${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`);
+  }, []);
   const [petMigration, setPetMigration] = useState({ fromTab: '', seq: 0 });
   const [sendingTrackId, setSendingTrackId] = useState('');
   const sendingTrackRef = useRef('');
@@ -827,14 +905,18 @@ export default function App() {
     });
 
   const showWallpaperNow = Boolean(
-    activeWallpaper?.enabled &&
-      activeWallpaper?.src &&
-      (activeWallpaper.scope === 'all' || effectiveTab === 'probe' || Boolean(appearancePreview?.wallpaper))
+    resolvedWallpaperSrc &&
+      (activeWallpaper?.scope === 'all' || effectiveTab === 'probe' || Boolean(appearancePreview?.wallpaper))
+  );
+  const canShuffleWallpaper = Boolean(
+    showWallpaperNow &&
+      activeWallpaper?.random !== false &&
+      ((activeWallpaper?.srcs?.length || 0) > 1 || /^https:\/\//i.test(activeWallpaper?.src || ''))
   );
 
   return (
     <I18nProvider {...i18nProps}>
-      <WallpaperLayer wallpaper={activeWallpaper} active={showWallpaperNow} />
+      <WallpaperLayer wallpaper={activeWallpaper} resolvedSrc={resolvedWallpaperSrc} active={showWallpaperNow} />
     <div
       className={`app-shell ${effectiveTab === 'visitors' ? 'tab-visitors-wide' : ''} ${
         effectiveTab === 'visitors' && showRoamStrip ? 'has-visitors-pet' : ''
@@ -988,6 +1070,8 @@ export default function App() {
             probeConfig={bootstrap?.config?.probe}
             timezoneOffsetHours={bootstrap?.config?.community?.timezoneOffsetHours ?? 8}
             isAdmin={isAdmin}
+            canShuffleWallpaper={canShuffleWallpaper}
+            onShuffleWallpaper={shuffleWallpaper}
             onOpenSettings={(sec) => setSettingsSection(sec)}
             onToast={showToast}
           />

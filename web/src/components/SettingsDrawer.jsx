@@ -1140,7 +1140,7 @@ export default function SettingsDrawer({
         }
       }
       if (payload.ui?.wallpaper && typeof payload.ui.wallpaper === 'object') {
-        const { hasFile: _hf, previewUrl: _pu, ...cleanWp } = payload.ui.wallpaper;
+        const { hasFile: _hf, previewUrl: _pu, files: _files, ...cleanWp } = payload.ui.wallpaper;
         payload.ui = {
           ...payload.ui,
           wallpaper: {
@@ -1246,20 +1246,35 @@ export default function SettingsDrawer({
             mode: 'off',
             url: '',
             hasFile: false,
+            files: [],
+            removeFileIds: [],
             updatedAt: 0,
             previewUrl: '',
             scope: 'probe',
             blur: 0,
             veil: 0,
+            random: true,
             ...(draft.ui?.wallpaper || {}),
           };
+          const wpFiles = Array.isArray(wp.files) ? wp.files : [];
           const updateWallpaper = (patch, { silent = false } = {}) => {
             if (!silent) haptic('light');
             const nextWp = { ...wp, ...patch };
             if (patch.clearFile) {
               nextWp.hasFile = false;
+              nextWp.files = [];
               nextWp.previewUrl = '';
+              nextWp.removeFileIds = [];
               if (nextWp.mode === 'telegram') nextWp.mode = 'off';
+            }
+            if (patch.removeSingleId) {
+              const rid = patch.removeSingleId;
+              delete nextWp.removeSingleId;
+              nextWp.files = wpFiles.filter((f) => f.id !== rid);
+              nextWp.removeFileIds = Array.from(new Set([...(wp.removeFileIds || []), rid]));
+              nextWp.hasFile = nextWp.files.length > 0;
+              nextWp.previewUrl = nextWp.files[0]?.previewUrl || '';
+              if (!nextWp.hasFile && nextWp.mode === 'telegram') nextWp.mode = 'off';
             }
             setDraft((prev) => ({
               ...prev,
@@ -1268,22 +1283,32 @@ export default function SettingsDrawer({
                 wallpaper: nextWp,
               },
             }));
-            const validHttpsUrl = /^https:\/\/[^\s"'<>\\)]+$/i.test(String(nextWp.url || '').trim())
-              ? String(nextWp.url).trim()
-              : '';
-            const previewSrc =
+            const validUrls = String(nextWp.url || '')
+              .split(/\r?\n/)
+              .map((line) => line.trim())
+              .filter((line) => /^https:\/\/[^\s"'<>\\)]+$/i.test(line));
+            const tgSrcs = (Array.isArray(nextWp.files) ? nextWp.files : [])
+              .map((f) => f?.previewUrl)
+              .filter(Boolean);
+            const previewSrcs =
               nextWp.mode === 'url'
-                ? validHttpsUrl
-                : nextWp.mode === 'telegram' && nextWp.hasFile && nextWp.previewUrl
-                  ? nextWp.previewUrl
-                  : '';
+                ? validUrls
+                : nextWp.mode === 'telegram'
+                  ? tgSrcs.length > 0
+                    ? tgSrcs
+                    : nextWp.hasFile && nextWp.previewUrl
+                      ? [nextWp.previewUrl]
+                      : []
+                  : [];
             onPreviewAppearance?.({
               wallpaper: {
-                enabled: Boolean(previewSrc),
-                src: previewSrc,
+                enabled: previewSrcs.length > 0,
+                src: previewSrcs[0] || '',
+                srcs: previewSrcs,
                 scope: nextWp.scope === 'all' ? 'all' : 'probe',
                 blur: Math.min(Math.max(Number(nextWp.blur ?? 0), 0), 16),
                 veil: Math.min(Math.max(Number(nextWp.veil ?? 0), 0), 80),
+                random: nextWp.random !== false,
               },
             });
           };
@@ -1800,9 +1825,14 @@ export default function SettingsDrawer({
 
                       {wp.mode === 'url' && (
                         <div className="field" style={{ marginBottom: 10 }}>
-                          <input
-                            className="input"
-                            placeholder="https://example.com/wallpaper.webp"
+                          <textarea
+                            className="textarea"
+                            rows={3}
+                            style={{ minHeight: 72, fontSize: 12.5, lineHeight: 1.5 }}
+                            placeholder={L(
+                              '支持填单条随机壁纸接口（如 https://.../random-bg/xiaohongshu），或每行一个图片直链（最多 20 张随机轮换）',
+                              'Enter a random wallpaper API URL, or multiple https:// image URLs (one per line, up to 20)'
+                            )}
                             value={wp.url || ''}
                             onChange={(e) => updateWallpaper({ url: e.target.value }, { silent: true })}
                           />
@@ -1810,30 +1840,49 @@ export default function SettingsDrawer({
                       )}
 
                       {wp.mode === 'telegram' && wp.hasFile && (
-                        <div className="wallpaper-saved-row" style={{ marginBottom: 10 }}>
-                          {wp.previewUrl && (
-                            <img
-                              src={wp.previewUrl}
-                              alt=""
-                              className="wallpaper-thumb"
-                              referrerPolicy="no-referrer"
-                            />
-                          )}
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
-                              {L('已绑定 Telegram 壁纸', 'Telegram Wallpaper Active')}
+                        <div style={{ marginBottom: 10 }}>
+                          <div className="wallpaper-saved-row">
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
+                                {L(
+                                  `已上传 ${wpFiles.length || 1} 张 Telegram 壁纸（最多 12 张）`,
+                                  `${wpFiles.length || 1} Telegram Wallpaper(s) Saved (max 12)`
+                                )}
+                              </div>
+                              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                                {L('私聊机器人再发 /setbg 可继续追加随机图库', 'Send /setbg in Bot DM to add more')}
+                              </div>
                             </div>
-                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                              {L('私聊机器人发 /setbg 可随时更换', 'Send /setbg in Bot DM to replace')}
-                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-soft btn-sm"
+                              onClick={() => updateWallpaper({ mode: 'off', clearFile: true })}
+                            >
+                              {L('清空全部', 'Clear All')}
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            className="btn btn-soft btn-sm"
-                            onClick={() => updateWallpaper({ mode: 'off', clearFile: true })}
-                          >
-                            {L('清除', 'Clear')}
-                          </button>
+                          {wpFiles.length > 0 && (
+                            <div className="wallpaper-gallery-grid">
+                              {wpFiles.map((f) => (
+                                <div key={f.id} className="wallpaper-gallery-item">
+                                  <img
+                                    src={f.previewUrl}
+                                    alt=""
+                                    className="wallpaper-gallery-img"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                  <button
+                                    type="button"
+                                    className="wallpaper-gallery-del"
+                                    title={L('移除此壁纸', 'Remove wallpaper')}
+                                    onClick={() => updateWallpaper({ removeSingleId: f.id })}
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -1860,6 +1909,27 @@ export default function SettingsDrawer({
                               onClick={() => updateWallpaper({ scope: 'all' })}
                             >
                               {wp.scope === 'all' ? '✓ ' : ''}{L('全站页面', 'All Tabs')}
+                            </button>
+                          </div>
+
+                          <div className="list-row" style={{ padding: '8px 0', marginBottom: 8 }}>
+                            <div className="row-main">
+                              <div className="row-title" style={{ fontSize: 13 }}>
+                                {L('每次打开随机换图', 'Randomize on Each Open')}
+                              </div>
+                              <div className="row-desc wrap">
+                                {L(
+                                  '自动为随机接口穿透缓存，多图时自动防连抽重复，并在探针页显示 🔀 一键换图按钮',
+                                  'Cache-busts random API URLs, avoids repeating multi-image pools, and adds a Shuffle button on Probe tab'
+                                )}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className={`switch ${wp.random !== false ? 'on' : ''}`}
+                              onClick={() => updateWallpaper({ random: wp.random === false })}
+                            >
+                              <span className="switch-knob" />
                             </button>
                           </div>
 

@@ -9237,9 +9237,11 @@ describe('Theme presets & frosted glass dock style', () => {
       wallpaper: {
         enabled: false,
         src: '',
+        srcs: [],
         scope: 'probe',
         blur: 0,
         veil: 0,
+        random: true,
       },
     });
 
@@ -12781,7 +12783,7 @@ describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & 
       expect(guestPub.ui.wallpaper.enabled).toBe(false);
       expect(guestPub.ui.wallpaper.src).toBe('');
       expect(adminPub.ui.wallpaper.enabled).toBe(true);
-      expect(adminPub.ui.wallpaper.src).toContain('/api/wallpaper?v=');
+      expect(adminPub.ui.wallpaper.src).toMatch(/^\/api\/wallpaper\?id=wp_[a-z0-9]+&v=\d+$/);
     } finally {
       globalThis.fetch = origFetch;
     }
@@ -12829,6 +12831,34 @@ describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & 
       expect(matchRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
       expect(matchRes.headers.get('Cache-Control')).toContain('immutable');
 
+      // Multi-photo gallery: ?id= selects specific photo without exposing fileId, and multi-URL parses newline list
+      const multiSaved = await savePanelConfig(
+        env,
+        {
+          ui: {
+            wallpaper: {
+              mode: 'telegram',
+              files: [
+                { id: 'wp_aaa111', fileId: 'AgACAgUAAxkBAAI_PROXY_FILE_333333', updatedAt: ts },
+                { id: 'wp_bbb222', fileId: 'AgACAgUAAxkBAAI_PROXY_FILE_444444', updatedAt: ts + 10 },
+              ],
+              updatedAt: ts + 10,
+            },
+          },
+        },
+        { allowServerWallpaper: true }
+      );
+      const multiPub = sanitizePublicConfig(multiSaved, env, true, 'https://panel.test');
+      expect(multiPub.ui.wallpaper.srcs).toEqual([
+        `/api/wallpaper?id=wp_aaa111&v=${ts}`,
+        `/api/wallpaper?id=wp_bbb222&v=${ts + 10}`,
+      ]);
+      const byIdRes = await worker.fetch(
+        new Request(`https://panel.test/api/wallpaper?id=wp_aaa111&v=${ts}`),
+        env
+      );
+      expect(byIdRes.status).toBe(200);
+
       // Mismatched ?v= on a private-probe wallpaper returns 404 (prevents unauthenticated discovery & DoS)
       const privateMissRes = await worker.fetch(new Request('https://panel.test/api/wallpaper?v=9999999'), env);
       expect(privateMissRes.status).toBe(404);
@@ -12836,17 +12866,36 @@ describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & 
 
       // On a public wallpaper, mismatched ?v= returns 302 redirect to canonical ?v= with ZERO Telegram fetches
       await savePanelConfig(env, { probe: { visibility: 'public', url: 'https://komari.example.com' } });
-      const redirectRes = await worker.fetch(new Request('https://panel.test/api/wallpaper?v=random999'), env);
+      const redirectRes = await worker.fetch(
+        new Request('https://panel.test/api/wallpaper?id=wp_aaa111&v=random999'),
+        env
+      );
       expect(redirectRes.status).toBe(302);
-      expect(redirectRes.headers.get('Location')).toBe(`/api/wallpaper?v=${ts}`);
+      expect(redirectRes.headers.get('Location')).toBe(`/api/wallpaper?id=wp_aaa111&v=${ts}`);
       expect(redirectRes.headers.get('Cache-Control')).toBe('no-store');
+
+      // Multi-line URL mode strips invalid lines and exposes clean https:// srcs array
+      const urlSaved = await savePanelConfig(env, {
+        ui: {
+          wallpaper: {
+            mode: 'url',
+            url: 'https://ooo.rose999.ccwu.cc/random-bg/xiaohongshu\nhttp://bad.example.com/x.jpg\nhttps://cdn.example.com/2.webp',
+            baseUpdatedAt: ts + 10,
+          },
+        },
+      });
+      const urlPub = sanitizePublicConfig(urlSaved, env, false, 'https://panel.test');
+      expect(urlPub.ui.wallpaper.srcs).toEqual([
+        'https://ooo.rose999.ccwu.cc/random-bg/xiaohongshu',
+        'https://cdn.example.com/2.webp',
+      ]);
 
       // Fast loader skips D1 and reads KV wallpaper directly
       const fastWp = await loadWallpaperConfigFast(env);
       expect(fastWp.fileId).toBe('AgACAgUAAxkBAAI_PROXY_FILE_333333');
 
       // Turning mode off immediately returns 404 from /api/wallpaper
-      await savePanelConfig(env, { ui: { wallpaper: { mode: 'off', baseUpdatedAt: ts } } });
+      await savePanelConfig(env, { ui: { wallpaper: { mode: 'off', baseUpdatedAt: ts + 10 } } });
       const offRes = await worker.fetch(new Request(`https://panel.test/api/wallpaper?v=${ts}`), env);
       expect(offRes.status).toBe(404);
     } finally {

@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Server,
   Settings,
+  Shuffle,
 } from 'lucide-react';
 import { apiRequest, formatBytes, formatSpeed, formatUptime } from '../lib/api.js';
 import { useI18n } from '../lib/i18n.jsx';
@@ -190,6 +191,8 @@ export default function ProbeTab({
   probeConfig,
   timezoneOffsetHours = 8,
   isAdmin,
+  canShuffleWallpaper = false,
+  onShuffleWallpaper = null,
   onOpenSettings,
   onToast,
 }) {
@@ -344,14 +347,27 @@ export default function ProbeTab({
             ))}
           </div>
 
-          <button
-            className="icon-btn accent"
-            title={L('刷新探针', 'Refresh probe')}
-            disabled={refreshing}
-            onClick={() => loadProbe(true)}
-          >
-            <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            {canShuffleWallpaper && onShuffleWallpaper && (
+              <button
+                type="button"
+                className="icon-btn"
+                title={L('随机换一张壁纸', 'Shuffle wallpaper')}
+                aria-label={L('随机换一张壁纸', 'Shuffle wallpaper')}
+                onClick={() => onShuffleWallpaper()}
+              >
+                <Shuffle size={14} />
+              </button>
+            )}
+            <button
+              className="icon-btn accent"
+              title={L('刷新探针', 'Refresh probe')}
+              disabled={refreshing}
+              onClick={() => loadProbe(true)}
+            >
+              <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
+            </button>
+          </div>
         </div>
 
         <div

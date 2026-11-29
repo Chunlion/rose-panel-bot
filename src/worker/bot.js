@@ -606,6 +606,15 @@ function extractWallpaperFromMessage(msg) {
 
 async function applyCapturedWallpaper(env, requestOrigin, chatId, captured, config) {
   const updatedAt = Date.now();
+  const randId = `wp_${Math.floor(Math.random() * 0xffffffff)
+    .toString(16)
+    .padStart(8, '0')}`;
+  const existingFiles = Array.isArray(config?.ui?.wallpaper?.files) ? config.ui.wallpaper.files : [];
+  const nextFiles = [
+    { id: randId, fileId: captured.fileId, updatedAt },
+    ...existingFiles.filter((f) => f?.fileId && f.fileId !== captured.fileId),
+  ].slice(0, 12);
+
   const saved = await savePanelConfig(
     env,
     {
@@ -613,20 +622,26 @@ async function applyCapturedWallpaper(env, requestOrigin, chatId, captured, conf
         wallpaper: {
           mode: 'telegram',
           fileId: captured.fileId,
+          files: nextFiles,
           updatedAt,
         },
       },
     },
     { allowServerWallpaper: true }
   );
+  const count = saved.ui?.wallpaper?.files?.length || 1;
   const scopeLabel = saved.ui?.wallpaper?.scope === 'all' ? '全站页面' : '仅探针页（首屏零拖慢）';
+  const galleryHint =
+    count > 1
+      ? `\n• 壁纸图库：共 <b>${count} 张</b>（每次打开自动随机轮换，发 <code>/setbg clear</code> 可清空）`
+      : `\n• 💡 再发 <code>/setbg</code> 可继续追加多张壁纸（最多 12 张，自动随机轮换）`;
   const sizeHint =
     !captured.isPhoto && captured.fileSize > 4 * 1024 * 1024
       ? '\n\n💡 <i>提示：这张原图体积较大，若在手机端觉得加载偏慢，可改用普通「照片」发送或转成 2K WebP。</i>'
       : '';
   await tgCall(env, 'sendMessage', {
     chat_id: chatId,
-    text: `🖼️ <b>自定义壁纸已生效！</b>\n\n• 当前范围：<b>${scopeLabel}</b>\n• 可在小程序 <b>⚙️ 设置 → 名片与外观</b> 中切换全站/仅探针，或微调模糊度与遮罩浓度。${sizeHint}`,
+    text: `🖼️ <b>自定义壁纸已生效！</b>\n\n• 当前范围：<b>${scopeLabel}</b>${galleryHint}\n• 可在小程序 <b>⚙️ 设置 → 名片与外观</b> 中切换全站/仅探针，或微调模糊度与遮罩浓度。${sizeHint}`,
     parse_mode: 'HTML',
     reply_markup: {
       inline_keyboard: [[buildPanelButton(env, requestOrigin, '⚙️ 打开设置微调壁纸', { isGroup: false, query: 'settings=profile' })]],

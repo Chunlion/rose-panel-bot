@@ -298,9 +298,7 @@ export function resolveWallpaperMimeType(filePath = '') {
  * - Caches only Telegram `file_path` strings in isolate memory (45 min), never image bytes.
  */
 export async function handleWallpaperProxy(env, request, wallpaper, ctx = null) {
-  const fileId = String(wallpaper?.fileId || '').trim();
-  const updatedAt = Number(wallpaper?.updatedAt || 0);
-  if (!env?.BOT_TOKEN || wallpaper?.mode !== 'telegram' || !/^[A-Za-z0-9_-]{16,200}$/.test(fileId)) {
+  if (!env?.BOT_TOKEN || wallpaper?.mode !== 'telegram') {
     return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
 
@@ -310,18 +308,32 @@ export async function handleWallpaperProxy(env, request, wallpaper, ctx = null) 
   } catch {
     return new Response(null, { status: 400 });
   }
-  const expectedVer = String(updatedAt || 1);
+
+  const files = Array.isArray(wallpaper.files) && wallpaper.files.length > 0
+    ? wallpaper.files
+    : wallpaper.fileId
+      ? [{ id: 'wp_primary', fileId: wallpaper.fileId, updatedAt: Number(wallpaper.updatedAt || 1) }]
+      : [];
+  const reqId = String(reqUrl.searchParams.get('id') || '').trim().toLowerCase();
+  const target = reqId ? files.find((f) => f.id === reqId) : files[0];
+  const fileId = String(target?.fileId || '').trim();
+  if (!/^[A-Za-z0-9_-]{16,200}$/.test(fileId)) {
+    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  }
+
+  const expectedVer = String(Number(target?.updatedAt || wallpaper.updatedAt || 1));
   const reqVer = String(reqUrl.searchParams.get('v') || '').trim();
   const versionMatches = Boolean(reqVer && reqVer === expectedVer);
 
   // Prevent cache-busting DoS (`?v=random` forcing repeated Telegram downloads) and protect private-probe wallpapers:
   // - When probe-scoped wallpaper is private, require the exact `?v=<updatedAt>` version (404 on mismatch).
-  // - When public, 302 redirect to the canonical `?v=<updatedAt>` URL with zero Telegram fetches.
+  // - When public, 302 redirect to the canonical `?id=...&v=<updatedAt>` URL with zero Telegram fetches.
   if (!versionMatches) {
     if (wallpaper?.isPrivateScope) {
       return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
     }
     const canonical = new URL(reqUrl.toString());
+    if (target?.id && reqId) canonical.searchParams.set('id', target.id);
     canonical.searchParams.set('v', expectedVer);
     return new Response(null, {
       status: 302,
