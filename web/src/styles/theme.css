@@ -1649,26 +1649,74 @@ span.latency-slot {
   background: color-mix(in srgb, var(--bg-elevated) 80%, transparent);
 }
 
-/* Top Probe Hero Summary Card: ultra-sheer glass so the crisp wallpaper shines through the upper viewport,
-   while the denser VPS node cards below stay ~82% solid for effortless readability */
+/* Top Probe Hero Summary Bar: fully transparent container so the unblurred wallpaper shows cleanly
+   behind the header, while individual metric pills & action buttons retain their frosted-pill styling */
+[data-wallpaper='on'] .card.probe-hero-card,
+[data-wallpaper='on'][data-theme='dark'] .card.probe-hero-card {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
 [data-wallpaper='on'] .probe-hero-card {
-  background: var(--bg-elevated);
-  background: color-mix(in srgb, var(--bg-elevated) 46%, transparent);
-  backdrop-filter: blur(6px) saturate(125%);
-  -webkit-backdrop-filter: blur(6px) saturate(125%);
-  border-color: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  text-shadow: 0 1px 4px rgba(255, 255, 255, 0.85), 0 1px 2px rgba(0, 0, 0, 0.14);
 }
 
 [data-wallpaper='on'][data-theme='dark'] .probe-hero-card {
-  background: var(--bg-elevated);
-  background: color-mix(in srgb, var(--bg-elevated) 42%, transparent);
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.72), 0 0 2px rgba(0, 0, 0, 0.45);
 }
 
 [data-wallpaper='on'] .probe-hero-card .pill {
   background: color-mix(in srgb, var(--bg-elevated) 68%, transparent);
+  backdrop-filter: blur(8px) saturate(125%);
+  -webkit-backdrop-filter: blur(8px) saturate(125%);
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  text-shadow: none;
+}
+
+[data-wallpaper='on'][data-theme='dark'] .probe-hero-card .pill {
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
+}
+
+[data-wallpaper='on'] .probe-hero-card .btn-soft {
+  background: color-mix(in srgb, var(--bg-elevated) 60%, var(--accent-soft));
+  backdrop-filter: blur(8px) saturate(125%);
+  -webkit-backdrop-filter: blur(8px) saturate(125%);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  text-shadow: none;
+}
+
+[data-wallpaper='on'] .probe-hero-card .icon-btn {
+  background: color-mix(in srgb, var(--bg-elevated) 64%, transparent);
+  backdrop-filter: blur(8px) saturate(125%);
+  -webkit-backdrop-filter: blur(8px) saturate(125%);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+  text-shadow: none;
+}
+
+[data-wallpaper='on'][data-theme='dark'] .probe-hero-card .icon-btn {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+[data-wallpaper='on'] .probe-hero-card .icon-btn.accent {
+  background: color-mix(in srgb, var(--bg-elevated) 56%, var(--accent-soft));
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+[data-wallpaper='on'] .probe-hero-card .segment-pill {
+  background: color-mix(in srgb, var(--bg-elevated) 48%, transparent);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.22);
+}
+
+[data-wallpaper='on'] .probe-hero-card .segment-pill.filled {
+  background: linear-gradient(90deg, var(--accent-grad-from), var(--accent));
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28);
 }
 
 [data-wallpaper='on'] .probe-node-grid > .card {
