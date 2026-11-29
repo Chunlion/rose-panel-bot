@@ -9238,8 +9238,8 @@ describe('Theme presets & frosted glass dock style', () => {
         enabled: false,
         src: '',
         scope: 'probe',
-        blur: 4,
-        veil: 42,
+        blur: 0,
+        veil: 0,
       },
     });
 

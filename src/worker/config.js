@@ -160,8 +160,8 @@ export const DEFAULT_WALLPAPER = {
   fileId: '', // server-owned Telegram file_id (set only via /setbg)
   updatedAt: 0, // epoch ms for cache-busting /api/wallpaper?v=...
   scope: 'probe', // probe (lazy-loaded on Probe tab only) | all (async fade-in on all tabs)
-  blur: 4, // 0..16 px
-  veil: 42, // 30..80 (%)
+  blur: 0, // 0..16 px (0 = razor-sharp native pixels)
+  veil: 0, // 0..80 (%) (0 = crystal clear)
 };
 
 export function normalizeWallpaperUrl(raw) {
@@ -199,7 +199,7 @@ export function normalizeWallpaper(base, override, options = {}) {
     ? Math.min(Math.max(Math.round(Number(srcBase.blur)), 0), 16)
     : DEFAULT_WALLPAPER.blur;
   const baseVeil = Number.isFinite(Number(srcBase.veil))
-    ? Math.min(Math.max(Math.round(Number(srcBase.veil)), 30), 80)
+    ? Math.min(Math.max(Math.round(Number(srcBase.veil)), 0), 80)
     : DEFAULT_WALLPAPER.veil;
 
   if (!override || typeof override !== 'object') {
@@ -255,7 +255,7 @@ export function normalizeWallpaper(base, override, options = {}) {
       : baseBlur;
   const veil =
     override.veil !== undefined && Number.isFinite(Number(override.veil))
-      ? Math.min(Math.max(Math.round(Number(override.veil)), 30), 80)
+      ? Math.min(Math.max(Math.round(Number(override.veil)), 0), 80)
       : baseVeil;
 
   return {

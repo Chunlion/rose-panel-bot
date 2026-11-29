@@ -327,7 +327,7 @@ export default function ProbeTab({
   return (
     <>
       {/* Hero Summary Card (RoseveilBot 10-segment pill bar style) */}
-      <div className="card">
+      <div className="card probe-hero-card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div style={{ flexShrink: 0 }}>
             <span style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em' }}>

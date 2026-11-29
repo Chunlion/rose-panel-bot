@@ -1249,8 +1249,8 @@ export default function SettingsDrawer({
             updatedAt: 0,
             previewUrl: '',
             scope: 'probe',
-            blur: 4,
-            veil: 42,
+            blur: 0,
+            veil: 0,
             ...(draft.ui?.wallpaper || {}),
           };
           const updateWallpaper = (patch, { silent = false } = {}) => {
@@ -1282,8 +1282,8 @@ export default function SettingsDrawer({
                 enabled: Boolean(previewSrc),
                 src: previewSrc,
                 scope: nextWp.scope === 'all' ? 'all' : 'probe',
-                blur: Math.min(Math.max(Number(nextWp.blur ?? 4), 0), 16),
-                veil: Math.min(Math.max(Number(nextWp.veil ?? 42), 30), 80),
+                blur: Math.min(Math.max(Number(nextWp.blur ?? 0), 0), 16),
+                veil: Math.min(Math.max(Number(nextWp.veil ?? 0), 0), 80),
               },
             });
           };
@@ -1865,7 +1865,7 @@ export default function SettingsDrawer({
 
                           <div className="wallpaper-slider-row">
                             <div className="wallpaper-slider-head">
-                              <span>{L('背景模糊度', 'Background Blur')}</span>
+                              <span>{L('背景模糊度（0 = 原图高清）', 'Background Blur (0 = Sharp)')}</span>
                               <span>{wp.blur}px</span>
                             </div>
                             <input
@@ -1880,12 +1880,12 @@ export default function SettingsDrawer({
 
                           <div className="wallpaper-slider-row">
                             <div className="wallpaper-slider-head">
-                              <span>{L('遮罩浓度（日夜自动变色）', 'Overlay Veil (Day/Night Synced)')}</span>
+                              <span>{L('遮罩浓度（0% = 完全透亮，日夜自动变色）', 'Overlay Veil (0% = Clear, Day/Night Synced)')}</span>
                               <span>{wp.veil}%</span>
                             </div>
                             <input
                               type="range"
-                              min={30}
+                              min={0}
                               max={80}
                               step={2}
                               value={wp.veil}

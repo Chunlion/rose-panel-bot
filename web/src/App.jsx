@@ -142,8 +142,8 @@ function saveCachedBootstrap(data) {
 
 function WallpaperLayer({ wallpaper, active }) {
   const src = active && wallpaper?.enabled && wallpaper?.src ? String(wallpaper.src) : '';
-  const blur = Math.min(Math.max(Number(wallpaper?.blur ?? 4), 0), 16);
-  const veil = Math.min(Math.max(Number(wallpaper?.veil ?? 42), 30), 80);
+  const blur = Math.min(Math.max(Number(wallpaper?.blur ?? 0), 0), 16);
+  const veil = Math.min(Math.max(Number(wallpaper?.veil ?? 0), 0), 80);
   const [loadedSrc, setLoadedSrc] = useState('');
   const ready = Boolean(src && loadedSrc === src);
 
@@ -178,7 +178,7 @@ function WallpaperLayer({ wallpaper, active }) {
         key={src}
         src={src}
         alt=""
-        className="panel-wallpaper-img"
+        className={`panel-wallpaper-img ${blur <= 0 ? 'sharp' : ''}`}
         referrerPolicy="no-referrer"
         decoding="async"
         onLoad={(e) => {
