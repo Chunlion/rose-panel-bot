@@ -25,6 +25,7 @@ import {
   BADGE_CATALOG,
   LEVELS,
   loadPanelConfig,
+  loadWallpaperConfigFast,
   sanitizeAdminConfig,
   sanitizePublicConfig,
   savePanelConfig,
@@ -48,6 +49,7 @@ import {
   handleMusicStreamProxy,
   handleSignedMediaProxy,
   handleStickerProxy,
+  handleWallpaperProxy,
   normalizeStickerObject,
   parseStickerPackName,
   tgCall,
@@ -188,6 +190,12 @@ function collectConfiguredStickerFileIds(cfg) {
 export async function handleApiRequest(request, env, url, ctx = null) {
   const path = url.pathname;
   const method = request.method.toUpperCase();
+
+  // Server-owned Telegram wallpaper proxy (zero URL file_id parameter; skips D1 music query; edge-cached when ?v= matches)
+  if (path === '/api/wallpaper' && method === 'GET') {
+    const wallpaper = await loadWallpaperConfigFast(env);
+    return handleWallpaperProxy(env, request, wallpaper, ctx);
+  }
 
   // Privacy-safe owner/bot card avatar proxy (never leaks numeric owner UID or BOT_TOKEN)
   // Strictly obeys server-stored config.profile.avatarMode; ignores any client query override.

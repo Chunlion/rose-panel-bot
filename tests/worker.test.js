@@ -68,11 +68,13 @@ import {
   DEFAULT_MUSIC,
   DEFAULT_NAV_ORDER,
   DEFAULT_THEME_PRESET,
+  DEFAULT_WALLPAPER,
   DOCK_STYLE_IDS,
   LANGUAGE_IDS,
   MAX_MUSIC_TRACKS,
   THEME_PRESET_IDS,
   loadPanelConfig,
+  loadWallpaperConfigFast,
   normalizeChatRetentionDays,
   normalizeDockStyle,
   normalizeLanguage,
@@ -80,6 +82,8 @@ import {
   normalizeMusicSourceUrl,
   normalizeNavOrder,
   normalizeThemePreset,
+  normalizeWallpaper,
+  normalizeWallpaperUrl,
   resolveSupergroupId,
   sanitizeAdminConfig,
   sanitizePublicConfig,
@@ -107,9 +111,11 @@ import {
 } from '../src/worker/komari.js';
 import {
   clearMusicFilePathCache,
+  clearWallpaperFilePathCache,
   normalizeStickerObject,
   parseStickerPackName,
   resolveAudioMimeType,
+  resolveWallpaperMimeType,
 } from '../src/worker/telegram.js';
 import { renderTurnstileVerifyPage } from '../src/worker/turnstile.js';
 import {
@@ -9210,6 +9216,7 @@ describe('Theme presets & frosted glass dock style', () => {
       petWidget: 'auto',
       petTabs: ['profile', 'sites'],
       petGreeting: '',
+      wallpaper: DEFAULT_WALLPAPER,
     });
 
     // Legacy KV config without ui.themePreset / ui.dockStyle / ui.language falls back cleanly to rose + solid + auto
@@ -9227,6 +9234,13 @@ describe('Theme presets & frosted glass dock style', () => {
       petWidget: 'auto',
       petTabs: ['profile', 'sites'],
       petGreeting: '',
+      wallpaper: {
+        enabled: false,
+        src: '',
+        scope: 'probe',
+        blur: 4,
+        veil: 42,
+      },
     });
 
     // Saving valid preset + glass dock persists and survives reload; invalid inputs safely fall back
@@ -9709,6 +9723,7 @@ describe('Pre-release hygiene: unified command menus, dead config removal & stat
       'start',
       'panel',
       'set',
+      'setbg',
       'add',
       'resetbadge',
       'cancel',
@@ -12611,6 +12626,232 @@ describe('Probe billing (Komari-only) & 12-slot ping latency heatmap', () => {
       expect(visitorPublic.nodes[0].billing.price).toBe(10);
     } finally {
       globalThis.fetch = origFetch;
+    }
+  });
+});
+
+describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & probe scope privacy)', () => {
+  it('validates https-only URLs, prevents client fileId injection, survives PUT round-trips, and guards stale Settings', async () => {
+    expect(normalizeWallpaperUrl('https://cdn.example.com/bg.webp')).toBe('https://cdn.example.com/bg.webp');
+    expect(normalizeWallpaperUrl('http://insecure.example.com/bg.jpg')).toBe('');
+    expect(normalizeWallpaperUrl('javascript:alert(1)')).toBe('');
+    expect(normalizeWallpaperUrl('https://cdn.example.com/a"b.jpg')).toBe('');
+    expect(normalizeWallpaperUrl('https://cdn.example.com/a)b.jpg')).toBe('');
+
+    const kv = createMemoryKV();
+    const env = { TOPIC_MAP: kv, BOT_TOKEN: '123456:WP_TEST', ADMIN_IDS: '10001', DEV_PREVIEW: 'true' };
+
+    // 1. Client PUT cannot inject an arbitrary fileId
+    const injectRes = await worker.fetch(
+      new Request('http://localhost:8787/api/admin/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-Dev-Role': 'admin' },
+        body: JSON.stringify({
+          ui: {
+            wallpaper: {
+              mode: 'telegram',
+              fileId: 'AgACAgUAAxkBAAI_INJECTED_ATTACKER_FILEID_12345',
+              blur: 10,
+              veil: 50,
+            },
+          },
+        }),
+      }),
+      env
+    );
+    expect(injectRes.status).toBe(200);
+    const afterInject = await loadPanelConfig(env);
+    expect(afterInject.ui.wallpaper.fileId).toBe('');
+    expect(afterInject.ui.wallpaper.mode).toBe('off');
+
+    // 2. Server-owned /setbg saves fileId & updatedAt cleanly
+    const tgCalls = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, opts) => {
+      const s = String(url);
+      if (s.includes('/sendMessage')) {
+        tgCalls.push(JSON.parse(opts.body));
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+    });
+
+    try {
+      // Oversized > 8MB document is rejected
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 10,
+            from: { id: 10001, first_name: 'Owner' },
+            chat: { id: 10001, type: 'private' },
+            caption: '/setbg',
+            document: {
+              file_id: 'BQACAgUAAxkBAAI_HUGE_FILE_1234567890',
+              mime_type: 'image/png',
+              file_name: '5k.png',
+              file_size: 12 * 1024 * 1024,
+            },
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      expect(tgCalls[tgCalls.length - 1].text).toContain('8 MB');
+      expect((await loadPanelConfig(env)).ui.wallpaper.fileId).toBe('');
+
+      // Valid photo with caption /setbg is accepted and stored
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 11,
+            from: { id: 10001, first_name: 'Owner' },
+            chat: { id: 10001, type: 'private' },
+            caption: '/setbg',
+            photo: [
+              { file_id: 'AgACAgUAAxkBAAI_SMALL_11111111111111', file_size: 20000 },
+              { file_id: 'AgACAgUAAxkBAAI_VALID_WALLPAPER_222222', file_size: 260000 },
+            ],
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      const afterSetBg = await loadPanelConfig(env);
+      expect(afterSetBg.ui.wallpaper.mode).toBe('telegram');
+      expect(afterSetBg.ui.wallpaper.fileId).toBe('AgACAgUAAxkBAAI_VALID_WALLPAPER_222222');
+      expect(afterSetBg.ui.wallpaper.updatedAt).toBeGreaterThan(0);
+
+      // Admin config exposes hasFile=true and NEVER exposes raw fileId
+      const adminSnap = sanitizeAdminConfig(afterSetBg, env);
+      expect(adminSnap.ui.wallpaper.hasFile).toBe(true);
+      expect(adminSnap.ui.wallpaper.fileId).toBeUndefined();
+
+      // 3. Stale Settings PUT (baseUpdatedAt: 0 < updatedAt) does NOT revert or clear a newer /setbg upload
+      await worker.fetch(
+        new Request('http://localhost:8787/api/admin/config', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-Dev-Role': 'admin' },
+          body: JSON.stringify({
+            profile: { bio: 'updated bio' },
+            ui: { wallpaper: { mode: 'off', clearFile: true, blur: 8, veil: 60, baseUpdatedAt: 0 } },
+          }),
+        }),
+        env
+      );
+      const afterStalePut = await loadPanelConfig(env);
+      expect(afterStalePut.ui.wallpaper.mode).toBe('telegram');
+      expect(afterStalePut.ui.wallpaper.fileId).toBe('AgACAgUAAxkBAAI_VALID_WALLPAPER_222222');
+      expect(afterStalePut.ui.wallpaper.blur).toBe(8);
+      expect(afterStalePut.ui.wallpaper.veil).toBe(60);
+
+      // 4. Fresh Settings PUT turning mode='off' keeps fileId intact so toggling back on works!
+      await worker.fetch(
+        new Request('http://localhost:8787/api/admin/config', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-Dev-Role': 'admin' },
+          body: JSON.stringify({
+            ui: { wallpaper: { mode: 'off', baseUpdatedAt: afterStalePut.ui.wallpaper.updatedAt } },
+          }),
+        }),
+        env
+      );
+      const afterOff = await loadPanelConfig(env);
+      expect(afterOff.ui.wallpaper.mode).toBe('off');
+      expect(afterOff.ui.wallpaper.fileId).toBe('AgACAgUAAxkBAAI_VALID_WALLPAPER_222222');
+
+      // Turn back on without re-uploading
+      await worker.fetch(
+        new Request('http://localhost:8787/api/admin/config', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-Dev-Role': 'admin' },
+          body: JSON.stringify({
+            ui: { wallpaper: { mode: 'telegram', baseUpdatedAt: afterOff.ui.wallpaper.updatedAt } },
+          }),
+        }),
+        env
+      );
+      const afterBackOn = await loadPanelConfig(env);
+      expect(afterBackOn.ui.wallpaper.mode).toBe('telegram');
+
+      // 5. Public config hides probe-scoped wallpaper when probe tab is hidden for non-admins
+      await savePanelConfig(env, { probe: { visibility: 'private', url: 'https://komari.example.com' } });
+      const latestCfg = await loadPanelConfig(env);
+      const guestPub = sanitizePublicConfig(latestCfg, env, false, 'https://panel.test');
+      const adminPub = sanitizePublicConfig(latestCfg, env, true, 'https://panel.test');
+      expect(guestPub.ui.wallpaper.enabled).toBe(false);
+      expect(guestPub.ui.wallpaper.src).toBe('');
+      expect(adminPub.ui.wallpaper.enabled).toBe(true);
+      expect(adminPub.ui.wallpaper.src).toContain('/api/wallpaper?v=');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('streams /api/wallpaper with strict image whitelist, nosniff, and immutable vs no-store version cache headers', async () => {
+    clearWallpaperFilePathCache();
+    expect(resolveWallpaperMimeType('photos/bg.webp')).toBe('image/webp');
+    expect(resolveWallpaperMimeType('photos/bg.jpg')).toBe('image/jpeg');
+    expect(resolveWallpaperMimeType('photos/anim.gif')).toBe('');
+    expect(resolveWallpaperMimeType('photos/xss.svg')).toBe('');
+
+    const kv = createMemoryKV();
+    const env = { TOPIC_MAP: kv, BOT_TOKEN: '123456:WP_PROXY', ADMIN_IDS: '10001' };
+    const ts = 1795950000123;
+    await savePanelConfig(
+      env,
+      { ui: { wallpaper: { mode: 'telegram', fileId: 'AgACAgUAAxkBAAI_PROXY_FILE_333333', updatedAt: ts } } },
+      { allowServerWallpaper: true }
+    );
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url) => {
+      const s = String(url);
+      if (s.includes('/getFile')) {
+        return new Response(
+          JSON.stringify({ ok: true, result: { file_path: 'photos/wall.webp', file_size: 4096 } }),
+          { status: 200 }
+        );
+      }
+      if (s.includes('/file/bot123456:WP_PROXY/photos/wall.webp')) {
+        return new Response(new Uint8Array([82, 73, 70, 70]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': '4' },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    try {
+      // Matching ?v= gets immutable long cache + whitelisted image/webp + nosniff (ignoring upstream octet-stream!)
+      const matchRes = await worker.fetch(new Request(`https://panel.test/api/wallpaper?v=${ts}`), env);
+      expect(matchRes.status).toBe(200);
+      expect(matchRes.headers.get('Content-Type')).toBe('image/webp');
+      expect(matchRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(matchRes.headers.get('Cache-Control')).toContain('immutable');
+
+      // Mismatched ?v= on a private-probe wallpaper returns 404 (prevents unauthenticated discovery & DoS)
+      const privateMissRes = await worker.fetch(new Request('https://panel.test/api/wallpaper?v=9999999'), env);
+      expect(privateMissRes.status).toBe(404);
+      expect(privateMissRes.headers.get('Cache-Control')).toBe('no-store');
+
+      // On a public wallpaper, mismatched ?v= returns 302 redirect to canonical ?v= with ZERO Telegram fetches
+      await savePanelConfig(env, { probe: { visibility: 'public', url: 'https://komari.example.com' } });
+      const redirectRes = await worker.fetch(new Request('https://panel.test/api/wallpaper?v=random999'), env);
+      expect(redirectRes.status).toBe(302);
+      expect(redirectRes.headers.get('Location')).toBe(`/api/wallpaper?v=${ts}`);
+      expect(redirectRes.headers.get('Cache-Control')).toBe('no-store');
+
+      // Fast loader skips D1 and reads KV wallpaper directly
+      const fastWp = await loadWallpaperConfigFast(env);
+      expect(fastWp.fileId).toBe('AgACAgUAAxkBAAI_PROXY_FILE_333333');
+
+      // Turning mode off immediately returns 404 from /api/wallpaper
+      await savePanelConfig(env, { ui: { wallpaper: { mode: 'off', baseUpdatedAt: ts } } });
+      const offRes = await worker.fetch(new Request(`https://panel.test/api/wallpaper?v=${ts}`), env);
+      expect(offRes.status).toBe(404);
+    } finally {
+      globalThis.fetch = origFetch;
+      clearWallpaperFilePathCache();
     }
   });
 });

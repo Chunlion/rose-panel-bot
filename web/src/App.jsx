@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Globe,
   IdCard,
@@ -137,6 +138,64 @@ function saveCachedBootstrap(data) {
   } catch {
     // Ignore storage quota / private mode errors
   }
+}
+
+function WallpaperLayer({ wallpaper, active }) {
+  const src = active && wallpaper?.enabled && wallpaper?.src ? String(wallpaper.src) : '';
+  const blur = Math.min(Math.max(Number(wallpaper?.blur ?? 4), 0), 16);
+  const veil = Math.min(Math.max(Number(wallpaper?.veil ?? 42), 30), 80);
+  const [loadedSrc, setLoadedSrc] = useState('');
+  const ready = Boolean(src && loadedSrc === src);
+
+  useEffect(() => {
+    if (!src) setLoadedSrc('');
+  }, [src]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const root = document.documentElement;
+    if (ready) {
+      root.setAttribute('data-wallpaper', 'on');
+      root.style.setProperty('--wallpaper-blur', `${blur}px`);
+      root.style.setProperty('--wallpaper-veil', (veil / 100).toFixed(2));
+    } else {
+      root.removeAttribute('data-wallpaper');
+      root.style.removeProperty('--wallpaper-blur');
+      root.style.removeProperty('--wallpaper-veil');
+    }
+    return () => {
+      root.removeAttribute('data-wallpaper');
+      root.style.removeProperty('--wallpaper-blur');
+      root.style.removeProperty('--wallpaper-veil');
+    };
+  }, [ready, blur, veil]);
+
+  if (!src || typeof document === 'undefined' || !document.body) return null;
+
+  return createPortal(
+    <div className={`panel-wallpaper-layer ${ready ? 'ready' : ''}`} aria-hidden="true">
+      <img
+        key={src}
+        src={src}
+        alt=""
+        className="panel-wallpaper-img"
+        referrerPolicy="no-referrer"
+        decoding="async"
+        onLoad={(e) => {
+          const img = e.currentTarget;
+          const finish = () => setLoadedSrc(src);
+          if (typeof img.decode === 'function') {
+            img.decode().then(finish, finish);
+          } else {
+            finish();
+          }
+        }}
+        onError={() => setLoadedSrc('')}
+      />
+      <div className="panel-wallpaper-veil" />
+    </div>,
+    document.body
+  );
 }
 
 function SplashScreen({ splash, lang = 'zh' }) {
@@ -289,6 +348,7 @@ export default function App() {
   const activePetGreeting = normalizePetGreeting(
     appearancePreview?.petGreeting ?? bootstrap?.config?.ui?.petGreeting
   );
+  const activeWallpaper = appearancePreview?.wallpaper ?? bootstrap?.config?.ui?.wallpaper ?? null;
   const [petMigration, setPetMigration] = useState({ fromTab: '', seq: 0 });
   const [sendingTrackId, setSendingTrackId] = useState('');
   const sendingTrackRef = useRef('');
@@ -766,8 +826,15 @@ export default function App() {
       );
     });
 
+  const showWallpaperNow = Boolean(
+    activeWallpaper?.enabled &&
+      activeWallpaper?.src &&
+      (activeWallpaper.scope === 'all' || effectiveTab === 'probe' || Boolean(appearancePreview?.wallpaper))
+  );
+
   return (
     <I18nProvider {...i18nProps}>
+      <WallpaperLayer wallpaper={activeWallpaper} active={showWallpaperNow} />
     <div
       className={`app-shell ${effectiveTab === 'visitors' ? 'tab-visitors-wide' : ''} ${
         effectiveTab === 'visitors' && showRoamStrip ? 'has-visitors-pet' : ''

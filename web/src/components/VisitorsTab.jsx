@@ -2897,7 +2897,20 @@ export default function VisitorsTab({
                             {item.username && item.name && (
                               <span className="blocked-log-handle">@{item.username}</span>
                             )}
-                            {item.uid && <span className="blocked-log-uid">#{item.uid}</span>}
+                            {item.uid && (
+                              <button
+                                type="button"
+                                className="blocked-log-uid copyable"
+                                title={L('点击复制 UID', 'Tap to copy UID')}
+                                onClick={() => {
+                                  copyText(item.uid);
+                                  haptic('light');
+                                  onToast(L(`已复制 UID：${item.uid}`, `Copied UID: ${item.uid}`));
+                                }}
+                              >
+                                #{item.uid}
+                              </button>
+                            )}
                           </div>
                           <span className="blocked-log-time">
                             {item.at
@@ -2923,9 +2936,21 @@ export default function VisitorsTab({
 
                         {item.preview && <div className="blocked-log-preview">{item.preview}</div>}
 
-                        {item.uid && (
+                        {(item.uid || item.username) && (
                           <div className="blocked-log-actions">
-                            {item.hasProfile && (
+                            {item.username && (
+                              <button
+                                type="button"
+                                className="btn btn-soft btn-sm"
+                                onClick={() => {
+                                  haptic('light');
+                                  openExternalUrl(`https://t.me/${encodeURIComponent(item.username)}`);
+                                }}
+                              >
+                                <ExternalLink size={12} /> {L('TG 资料', 'TG Profile')}
+                              </button>
+                            )}
+                            {item.hasProfile && item.uid && (
                               <button
                                 type="button"
                                 className="btn btn-soft btn-sm"
@@ -2935,22 +2960,24 @@ export default function VisitorsTab({
                                 {L('查看访客', 'View')}
                               </button>
                             )}
-                            <button
-                              type="button"
-                              className={`btn btn-sm ${item.banned ? 'btn-soft' : 'btn-danger'}`}
-                              disabled={busy}
-                              onClick={() => handleBlockedRowBanToggle(item)}
-                            >
-                              {item.banned ? (
-                                <>
-                                  <Unlock size={12} /> {L('解封', 'Unban')}
-                                </>
-                              ) : (
-                                <>
-                                  <Ban size={12} /> {L('拉黑', 'Ban')}
-                                </>
-                              )}
-                            </button>
+                            {item.uid && (
+                              <button
+                                type="button"
+                                className={`btn btn-sm ${item.banned ? 'btn-soft' : 'btn-danger'}`}
+                                disabled={busy}
+                                onClick={() => handleBlockedRowBanToggle(item)}
+                              >
+                                {item.banned ? (
+                                  <>
+                                    <Unlock size={12} /> {L('解封', 'Unban')}
+                                  </>
+                                ) : (
+                                  <>
+                                    <Ban size={12} /> {L('拉黑', 'Ban')}
+                                  </>
+                                )}
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
