@@ -375,6 +375,10 @@ select {
   padding: 2px 2px;
 }
 
+.top-nav-dock {
+  display: none;
+}
+
 .top-brand {
   display: flex;
   align-items: center;
@@ -4142,53 +4146,76 @@ button.visitor-summary-pill {
 @media (min-width: 700px) {
   .app-shell {
     max-width: 1040px;
-    padding: calc(12px + var(--safe-top)) calc(22px + var(--safe-right)) calc(76px + var(--safe-bottom)) calc(22px + var(--safe-left));
+    padding: calc(12px + var(--safe-top)) calc(22px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(22px + var(--safe-left));
   }
 
   .app-shell.tab-visitors-wide {
-    padding-bottom: calc(68px + var(--safe-bottom));
+    padding-bottom: calc(16px + var(--safe-bottom));
   }
 
   .top-bar {
-    margin-bottom: 14px;
+    gap: 12px;
+    margin-bottom: 12px;
     padding: 2px 4px;
+  }
+
+  .top-brand {
+    flex: 0 1 auto;
   }
 
   .top-title {
     font-size: 17px;
   }
 
-  /* Slim iPadOS-style horizontal floating dock saves vertical room on wide/short foldable displays */
+  .top-actions {
+    flex-shrink: 0;
+  }
+
+  .top-music-pill {
+    max-width: 104px;
+  }
+
+  /* Wide screens (>= 700px): merge floating tab navigation into top bar center & remove bottom dock
+     to eliminate dead header whitespace and reclaim ~76px of vertical canvas height (especially for Split View chat). */
   .bottom-dock-wrap {
-    bottom: calc(10px + var(--safe-bottom));
+    display: none;
   }
 
-  .bottom-dock {
+  .top-nav-dock {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .top-nav-dock .bottom-dock {
     width: auto;
-    min-width: 340px;
-    max-width: min(560px, calc(100vw - 44px - var(--safe-left) - var(--safe-right)));
-    padding: 5px;
-    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px;
+    gap: 3px;
+    grid-auto-columns: auto;
   }
 
-  .dock-item {
+  .top-nav-dock .dock-item {
     flex-direction: row;
-    gap: 6px;
-    padding: 8px 16px;
+    gap: 5px;
+    padding: 6px 12px;
     font-size: 12.5px;
     white-space: nowrap;
   }
 
-  .dock-item svg {
-    width: 17px;
-    height: 17px;
+  .top-nav-dock .dock-item svg {
+    width: 16px;
+    height: 16px;
     flex-shrink: 0;
   }
 
-  .dock-badge {
+  .top-nav-dock .dock-badge {
     position: static;
-    min-width: 18px;
-    height: 18px;
+    min-width: 17px;
+    height: 17px;
     padding: 0 5px;
     margin-left: 1px;
   }
@@ -4431,9 +4458,9 @@ button.visitor-summary-pill {
   .visitors-master {
     display: block;
     min-width: 0;
-    height: calc(100dvh - 150px);
+    height: calc(100dvh - 92px);
     min-height: 240px;
-    max-height: 780px;
+    max-height: 820px;
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
@@ -4461,9 +4488,9 @@ button.visitor-summary-pill {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    height: calc(100dvh - 150px);
+    height: calc(100dvh - 92px);
     min-height: 240px;
-    max-height: 780px;
+    max-height: 820px;
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
@@ -4473,7 +4500,7 @@ button.visitor-summary-pill {
 
   .preview-banner ~ main .visitors-master,
   .preview-banner ~ main .visitors-detail {
-    height: calc(100dvh - 196px);
+    height: calc(100dvh - 138px);
   }
 
   .visitors-detail-head {
@@ -4590,7 +4617,56 @@ button.visitor-summary-pill {
 
   .app-shell.has-visitors-pet .visitors-master,
   .app-shell.has-visitors-pet .visitors-detail {
-    height: calc(100dvh - 248px);
+    height: calc(100dvh - 190px);
+  }
+}
+
+@media (min-width: 880px) {
+  .top-bar.has-top-nav:not(.has-music-pill) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .top-bar.has-top-nav:not(.has-music-pill) .top-brand {
+    justify-self: start;
+  }
+
+  .top-bar.has-top-nav:not(.has-music-pill) .top-nav-dock {
+    justify-self: center;
+  }
+
+  .top-bar.has-top-nav:not(.has-music-pill) .top-actions {
+    justify-self: end;
+  }
+
+  .top-nav-dock .dock-item {
+    padding: 7px 14px;
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 1020px) {
+  .top-bar.has-top-nav.has-music-pill {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .top-bar.has-top-nav.has-music-pill .top-brand {
+    justify-self: start;
+  }
+
+  .top-bar.has-top-nav.has-music-pill .top-nav-dock {
+    justify-self: center;
+  }
+
+  .top-bar.has-top-nav.has-music-pill .top-actions {
+    justify-self: end;
+  }
+
+  .top-music-pill {
+    max-width: 140px;
   }
 }
 
@@ -5162,7 +5238,7 @@ button.visitor-summary-pill {
 }
 
 /* English narrow-slot typography & overflow safeguards (mobile 360px-390px) */
-[data-lang='en'] .dock-item {
+[data-lang='en'] .bottom-dock-wrap .dock-item {
   font-size: 10.5px;
   letter-spacing: -0.01em;
 }

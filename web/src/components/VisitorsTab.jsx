@@ -1959,11 +1959,12 @@ export default function VisitorsTab({
                           handleSendReply();
                         }
                       }}
-                      placeholder={
-                        replyPhoto
-                          ? L('可选：添加图片说明…', 'Optional caption…')
-                          : L(`回复 ${activeVisitor.displayName}…`, `Reply to ${activeVisitor.displayName}…`)
-                      }
+                      placeholder={(() => {
+                        if (replyPhoto) return L('可选：添加图片说明…', 'Optional caption…');
+                        const chars = Array.from(String(activeVisitor.displayName || '').trim());
+                        const shortName = chars.length > 12 ? `${chars.slice(0, 12).join('')}…` : chars.join('');
+                        return L(`回复 ${shortName}…`, `Reply to ${shortName}…`);
+                      })()}
                     />
 
                     <button

@@ -739,6 +739,32 @@ export default function App() {
     greeting: activePetGreeting,
   };
 
+  const hasMultipleTabs = orderedNavItems.length > 1;
+  const renderDockItems = (iconSize = 20) =>
+    orderedNavItems.map((item) => {
+      const Icon = item.icon;
+      const active = effectiveTab === item.id;
+      return (
+        <button
+          key={item.id}
+          type="button"
+          className={`dock-item ${active ? 'active' : ''}`}
+          onClick={() => {
+            haptic('light');
+            switchTab(item.id);
+          }}
+        >
+          <Icon size={iconSize} strokeWidth={active ? 2.2 : 1.9} />
+          <span>{item.label}</span>
+          {item.badge > 0 && (
+            <span className={`dock-badge ${item.badgeAlert ? 'alert' : ''}`}>
+              {item.badge > 99 ? '99+' : item.badge}
+            </span>
+          )}
+        </button>
+      );
+    });
+
   return (
     <I18nProvider {...i18nProps}>
     <div
@@ -766,12 +792,22 @@ export default function App() {
         </div>
       )}
 
-      {/* Top Bar */}
-      <header className="top-bar">
+      {/* Top Bar (on >= 700px wide screens, main tab dock merges into the top bar center to free ~80px at bottom) */}
+      <header
+        className={`top-bar ${hasMultipleTabs ? 'has-top-nav' : ''} ${
+          showTopMusicPill ? 'has-music-pill' : ''
+        }`}
+      >
         <div className="top-brand">
           <span className="top-brand-dot" />
           <span className="top-title">{bootstrap?.config?.profile?.displayName || 'RosePanel'}</span>
         </div>
+
+        {hasMultipleTabs && (
+          <nav className="top-nav-dock" aria-label={L('主导航', 'Main navigation')}>
+            <div className="bottom-dock">{renderDockItems(16)}</div>
+          </nav>
+        )}
 
         <div className="top-actions">
           {showTopMusicPill && (
@@ -946,34 +982,10 @@ export default function App() {
         )}
       </main>
 
-      {/* Floating Glass Pill Bottom Dock — auto-hides when only 1 tab is visible */}
-      {orderedNavItems.length > 1 && (
+      {/* Floating Glass Pill Bottom Dock — shown on < 700px phones; auto-hides on wide screens or when only 1 tab is visible */}
+      {hasMultipleTabs && (
         <nav className="bottom-dock-wrap" aria-label={L('主导航', 'Main navigation')}>
-          <div className="bottom-dock">
-            {orderedNavItems.map((item) => {
-              const Icon = item.icon;
-              const active = effectiveTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`dock-item ${active ? 'active' : ''}`}
-                  onClick={() => {
-                    haptic('light');
-                    switchTab(item.id);
-                  }}
-                >
-                  <Icon size={20} strokeWidth={active ? 2.2 : 1.9} />
-                  <span>{item.label}</span>
-                  {item.badge > 0 && (
-                    <span className={`dock-badge ${item.badgeAlert ? 'alert' : ''}`}>
-                      {item.badge > 99 ? '99+' : item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          <div className="bottom-dock">{renderDockItems(20)}</div>
         </nav>
       )}
 
