@@ -1020,7 +1020,14 @@ export async function reviewPendingVisitor(env, requestOrigin, targetUid, action
 
   if (action === 'ban') {
     const visitor = await applyVisitorAction(env, uid, 'ban');
-    await recordBlockedSpam(env, cfg);
+    const latestPending = pending[pending.length - 1];
+    await recordBlockedSpam(env, cfg, {
+      reason: 'probation_ban',
+      uid,
+      name: [rec?.first_name, rec?.last_name].filter(Boolean).join(' '),
+      username: rec?.username || '',
+      preview: latestPending?.preview || '',
+    });
     return { ok: true, alreadyHandled: false, action: 'ban', deliveredCount: 0, visitor };
   }
 
@@ -1205,7 +1212,13 @@ export async function handleCurveVerifyFailure(env, verifyId, state, curveState,
     await env.TOPIC_MAP.delete(`chal:${verifyId}`);
     await env.TOPIC_MAP.delete(`curve:${verifyId}`);
     await env.TOPIC_MAP.delete(`user_challenge:${state.userId}`);
-    await recordBlockedSpam(env, config);
+    await recordBlockedSpam(env, config, {
+      reason: 'curve_fail',
+      uid: state.userId,
+      user: state.user,
+      detail: `${maxFails}x`,
+      preview: state.pending?.[0]?.preview || '',
+    });
 
     if (state.challengeChatId && state.challengeMessageId) {
       await tgCall(env, 'editMessageText', {
@@ -1989,7 +2002,13 @@ async function handleCallbackQuery(env, requestOrigin, cq, config) {
       const cooldownMins = Math.max(1, Number(config.pmBot.cooldownMinutes || 10));
       await env.TOPIC_MAP.delete(`chal:${verifyId}`);
       await env.TOPIC_MAP.delete(`user_challenge:${state.userId}`);
-      await recordBlockedSpam(env, config);
+      await recordBlockedSpam(env, config, {
+        reason: 'honeypot',
+        uid: state.userId,
+        user: cq.from || state.user,
+        detail: trapAction,
+        preview: state.pending?.[0]?.preview || '',
+      });
       if (state.stickerMessageId && cq.message?.chat?.id) {
         await tgCall(env, 'deleteMessage', {
           chat_id: cq.message.chat.id,
@@ -2054,7 +2073,13 @@ async function handleCallbackQuery(env, requestOrigin, cq, config) {
         await env.TOPIC_MAP.delete(`verify_cool_hint:${state.userId}`);
         await env.TOPIC_MAP.delete(`chal:${verifyId}`);
         await env.TOPIC_MAP.delete(`user_challenge:${state.userId}`);
-        await recordBlockedSpam(env, config);
+        await recordBlockedSpam(env, config, {
+          reason: 'verify_fail',
+          uid: state.userId,
+          user: cq.from || state.user,
+          detail: state.mode || 'emoji',
+          preview: state.pending?.[0]?.preview || '',
+        });
         if (state.stickerMessageId && cq.message?.chat?.id) {
           await tgCall(env, 'deleteMessage', {
             chat_id: cq.message.chat.id,
@@ -2695,7 +2720,12 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
     if (!isAdmin && !isBanned && verified !== 'trusted') {
       const risk = assessIncomingRisk(edited, config.pmBot);
       if (risk.isBlockedKeyword || risk.hasLink || risk.reasons.includes('zero_width_obfuscation')) {
-        await recordBlockedSpam(env, config);
+        await recordBlockedSpam(env, config, {
+          reason: 'edit_guard',
+          user: edited.from,
+          detail: risk.matchedKeyword || (risk.hasLink ? 'link' : 'obfuscation'),
+          preview: edited.text || edited.caption || '',
+        });
         const activeGroupId = await resolveSupergroupId(env);
         const detail = await getVisitorDetail(env, uid, activeGroupId);
         if (detail?.thread_id && activeGroupId) {
@@ -3073,7 +3103,12 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
                 lastPreview: '[命中 CAS 黑名单 · 已自动拦截]',
               }).catch(() => {});
               await invalidateVisitorSummaryCache(env).catch(() => {});
-              await recordBlockedSpam(env, config);
+              await recordBlockedSpam(env, config, {
+                reason: 'cas',
+                user: msg.from,
+                detail: cas.offenses ? `${cas.offenses}x` : '',
+                preview: msg.text || '/start',
+              });
               return;
             }
           }
@@ -3137,7 +3172,12 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
       if (!kwMuted) {
         const cooldownMins = Math.max(1, Number(config.pmBot.cooldownMinutes || 10));
         await env.TOPIC_MAP.put(`kw_spam_cool:${uid}`, '1', { expirationTtl: cooldownMins * 60 }).catch(() => {});
-        await recordBlockedSpam(env, config);
+        await recordBlockedSpam(env, config, {
+          reason: 'keyword',
+          user: msg.from,
+          detail: risk.matchedKeyword || '',
+          preview: msg.text || msg.caption || '',
+        });
       }
       return;
     }
@@ -3183,7 +3223,12 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
             lastPreview: '[命中 CAS 黑名单 · 已自动拦截]',
           }).catch(() => {});
           await invalidateVisitorSummaryCache(env).catch(() => {});
-          await recordBlockedSpam(env, config);
+          await recordBlockedSpam(env, config, {
+            reason: 'cas',
+            user: msg.from,
+            detail: cas.offenses ? `${cas.offenses}x` : '',
+            preview: msg.text || msg.caption || '',
+          });
           return;
         }
       }
