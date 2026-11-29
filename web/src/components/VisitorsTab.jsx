@@ -1679,6 +1679,8 @@ export default function VisitorsTab({
                 <div className="row-title">
                   <span
                     style={{
+                      minWidth: 0,
+                      flex: '0 1 auto',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',

@@ -845,6 +845,12 @@ select {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+
+.row-title > .pill {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .row-desc {
