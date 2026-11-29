@@ -12,6 +12,7 @@ import {
   resolveBotUsername,
   reviewPendingVisitor,
   sendAdminDirectVisitorReply,
+  sendMusicTrackToUser,
   syncTelegramBotSurface,
 } from './bot.js';
 import { getLeaderboard, getMemberTicket, performCheckin } from './checkin.js';
@@ -31,6 +32,7 @@ import {
   MAX_SEARCH_LIMIT,
   MAX_SEARCH_QUERY_LEN,
   getStorageStatus,
+  getStore,
   migrateVisitorsBatch,
 } from './store/index.js';
 import { checkLatestRelease, syncForkWithUpstream } from './updater.js';
@@ -38,6 +40,7 @@ import { APP_VERSION } from './version.js';
 import { getVisitStats, recordMonthlyVisit } from './visitStats.js';
 import {
   handleAvatarProxy,
+  handleMusicStreamProxy,
   handleSignedMediaProxy,
   handleStickerProxy,
   normalizeStickerObject,
@@ -51,6 +54,7 @@ import {
   getVisitorHistory,
   getVisitorOverview,
   listVisitors,
+  markAllVisitorsRead,
   recallAdminVisitorMessage,
   searchVisitorMessages,
 } from './visitors.js';
@@ -112,6 +116,33 @@ async function readJsonBody(request) {
   }
 }
 
+const MUSIC_STREAM_TOKEN_TTL_SECONDS = 12 * 60 * 60; // 12h matches client boot cache lifetime
+
+async function attachSignedMusicStreamUrls(publicConfig, env) {
+  const tracks = publicConfig?.music?.tracks;
+  if (!env?.BOT_TOKEN || !publicConfig?.music?.enabled || !Array.isArray(tracks) || tracks.length === 0) {
+    return publicConfig;
+  }
+  const signedTracks = await Promise.all(
+    tracks.map(async (track) => {
+      const cleanId = String(track?.id || '').trim().toLowerCase();
+      if (!cleanId) return track;
+      const tok = await signMediaToken(`music:${cleanId}`, env.BOT_TOKEN, MUSIC_STREAM_TOKEN_TTL_SECONDS);
+      return {
+        ...track,
+        streamUrl: `/api/music/stream/${encodeURIComponent(cleanId)}?exp=${tok.exp}&sig=${tok.sig}`,
+      };
+    })
+  );
+  return {
+    ...publicConfig,
+    music: {
+      ...publicConfig.music,
+      tracks: signedTracks,
+    },
+  };
+}
+
 async function loadAdminInboxStatus(env) {
   const inboxMode = await resolveInboxMode(env);
   const [ownerUnreachable, webhookRev] = await Promise.all([
@@ -124,6 +155,29 @@ async function loadAdminInboxStatus(env) {
     env.BOT_TOKEN && !env.WEBHOOK_SECRET && webhookRev !== WEBHOOK_UPDATES_REV
   );
   return { inboxMode, ownerUnreachable, webhookNeedsResync };
+}
+
+function collectConfiguredStickerFileIds(cfg) {
+  const allowed = new Set();
+  const add = (id) => {
+    const clean = String(id || '').trim();
+    if (clean) allowed.add(clean);
+  };
+  add(cfg?.profile?.emblem?.fileId);
+  add(cfg?.profile?.emblem?.thumbFileId);
+  for (const st of cfg?.profile?.emblem?.savedStickers || []) {
+    add(st?.fileId);
+    add(st?.thumbFileId);
+  }
+  for (const st of cfg?.profile?.savedStickers || []) {
+    add(st?.fileId);
+    add(st?.thumbFileId);
+  }
+  for (const ch of cfg?.pmBot?.stickerChallenges || []) {
+    add(ch?.fileId);
+    add(ch?.thumbFileId);
+  }
+  return allowed;
 }
 
 export async function handleApiRequest(request, env, url, ctx = null) {
@@ -145,16 +199,57 @@ export async function handleApiRequest(request, env, url, ctx = null) {
     return handleAvatarProxy(env, botUid);
   }
 
-  // Avatar proxy (safe public cache, never leaks BOT_TOKEN)
+  // Avatar proxy: strictly limited to known visitors, check-in members, bot UID, or owner when avatarMode === 'owner'
+  // (prevents anonymous Telegram UID scraping and protects owner avatar privacy when set to bot/custom).
   const avatarMatch = path.match(/^\/api\/avatar\/(\d+)$/);
   if (avatarMatch && method === 'GET') {
-    return handleAvatarProxy(env, avatarMatch[1]);
+    const targetUid = avatarMatch[1];
+    const botUid = String(env.BOT_TOKEN || '').split(':')[0];
+    const adminIds = parseAdminIds(env);
+    if (targetUid === botUid) {
+      return handleAvatarProxy(env, targetUid);
+    }
+    if (adminIds.has(targetUid)) {
+      const cfg = await loadPanelConfig(env);
+      if (cfg.profile.avatarMode !== 'owner') {
+        return new Response('Avatar not found', { status: 404 });
+      }
+      return handleAvatarProxy(env, targetUid);
+    }
+    const [knownVisitor, knownMember] = await Promise.all([
+      env?.TOPIC_MAP || env?.DB ? getStore(env).getVisitor(targetUid).catch(() => null) : null,
+      env?.TOPIC_MAP ? env.TOPIC_MAP.get(`checkin:user:${targetUid}`).catch(() => null) : null,
+    ]);
+    if (!knownVisitor && !knownMember) {
+      return new Response('Avatar not found', { status: 404 });
+    }
+    return handleAvatarProxy(env, targetUid);
   }
 
-  // Telegram Sticker / Custom Emoji proxy (supports .webp, .webm, and auto-decompressed .tgs Lottie JSON)
+  // Telegram Sticker / Custom Emoji proxy: ONLY allows saved panel/quiz stickers OR short-lived admin preview signatures
+  // (prevents unauthenticated proxying of arbitrary private chat photo file_ids).
   const stickerMatch = path.match(/^\/api\/sticker\/([^/]+)$/);
   if (stickerMatch && method === 'GET') {
-    return handleStickerProxy(env, stickerMatch[1]);
+    let fileId = '';
+    try {
+      fileId = decodeURIComponent(stickerMatch[1]);
+    } catch {
+      return json({ ok: false, error: 'Invalid sticker identifier' }, 400);
+    }
+    const exp = url.searchParams.get('exp');
+    const sig = url.searchParams.get('sig');
+    let allowed = false;
+    if (exp && sig && env.BOT_TOKEN) {
+      allowed = await verifyMediaToken(`sticker:${fileId}`, exp, sig, env.BOT_TOKEN);
+    }
+    if (!allowed) {
+      const cfg = await loadPanelConfig(env);
+      allowed = collectConfiguredStickerFileIds(cfg).has(fileId);
+    }
+    if (!allowed) {
+      return json({ ok: false, error: 'Unauthorized sticker fileId' }, 403);
+    }
+    return handleStickerProxy(env, fileId);
   }
 
   // HMAC-signed private media proxy for visitor chat photos (admin-issued short-lived token)
@@ -168,6 +263,29 @@ export async function handleApiRequest(request, env, url, ctx = null) {
       return json({ ok: false, error: 'Invalid or expired media signature' }, 403);
     }
     return handleSignedMediaProxy(env, fileId);
+  }
+
+  // HMAC-signed audio streaming proxy for in-panel Mini Player (Range/206 passthrough, hides BOT_TOKEN & file_id)
+  const musicStreamMatch = path.match(/^\/api\/music\/stream\/([a-z0-9_]{4,24})$/i);
+  if (musicStreamMatch && (method === 'GET' || method === 'HEAD')) {
+    const trackId = musicStreamMatch[1].toLowerCase();
+    const exp = url.searchParams.get('exp');
+    const sig = url.searchParams.get('sig');
+    const valid = await verifyMediaToken(`music:${trackId}`, exp, sig, env.BOT_TOKEN);
+    if (!valid) {
+      return json({ ok: false, code: 'INVALID_SIGNATURE', error: 'Invalid or expired audio stream signature' }, 403);
+    }
+    const streamCfg = await loadPanelConfig(env);
+    if (streamCfg.music?.enabled === false) {
+      return json({ ok: false, code: 'NOT_FOUND', error: '歌单已关闭' }, 404);
+    }
+    const targetTrack = (streamCfg.music?.tracks || []).find(
+      (t) => String(t.id || '').toLowerCase() === trackId
+    );
+    if (!targetTrack?.fileId) {
+      return json({ ok: false, code: 'NOT_FOUND', error: '未找到该曲目' }, 404);
+    }
+    return handleMusicStreamProxy(request, env, targetTrack);
   }
 
   // Authenticate all other API endpoints via Telegram initData HMAC-SHA256
@@ -273,6 +391,7 @@ export async function handleApiRequest(request, env, url, ctx = null) {
     let blockedSpamCount = 0;
     let blockedToday = 0;
     let pendingReviewCount = 0;
+    let awaitingReplyCount = 0;
     let inboxStatus = null;
     let visitStats = null;
     if (auth.isAdmin) {
@@ -288,11 +407,17 @@ export async function handleApiRequest(request, env, url, ctx = null) {
       blockedSpamCount = spamCount;
       blockedToday = todaySpamCount;
       pendingReviewCount = Number(overview.stats?.pendingReview || 0);
+      awaitingReplyCount = Number(overview.stats?.awaitingReply || 0);
       inboxStatus = status;
       visitStats = monthlyStats;
     } else if (config.profile?.showVisitCounter === true) {
       visitStats = await getVisitStats(env, config, new Date(), { includeLastMonth: false });
     }
+
+    const publicConfig = await attachSignedMusicStreamUrls(
+      sanitizePublicConfig(config, env, auth.isAdmin, url.origin, visitStats),
+      env
+    );
 
     return json({
       ok: true,
@@ -300,7 +425,7 @@ export async function handleApiRequest(request, env, url, ctx = null) {
       isAdmin: auth.isAdmin,
       isPreview: auth.isPreview,
       startParam: auth.startParam,
-      config: sanitizePublicConfig(config, env, auth.isAdmin, url.origin, visitStats),
+      config: publicConfig,
       adminConfig: auth.isAdmin ? sanitizeAdminConfig(config, env, inboxStatus) : null,
       checkin,
       levels: LEVELS,
@@ -308,7 +433,7 @@ export async function handleApiRequest(request, env, url, ctx = null) {
       visitorSummary,
       recentVisitors,
       blockedSpamCount,
-      ...(auth.isAdmin ? { visitStats, blockedToday, pendingReviewCount } : {}),
+      ...(auth.isAdmin ? { visitStats, blockedToday, pendingReviewCount, awaitingReplyCount } : {}),
       appVersion: auth.isAdmin ? APP_VERSION : undefined,
     });
   }
@@ -322,6 +447,30 @@ export async function handleApiRequest(request, env, url, ctx = null) {
     const source = typeof body?.source === 'string' ? body.source : '';
     const chatRes = await initiateChatFromMiniApp(env, url.origin, auth.user, config, { source });
     return json({ ok: true, ...chatRes });
+  }
+
+  // POST /api/music/play — delivers an owner-curated playlist track via Telegram sendAudio (zero CF egress, fileId stays server-side)
+  if (path === '/api/music/play' && method === 'POST') {
+    const body = await readJsonBody(request);
+    const trackId = typeof body?.id === 'string' ? body.id.trim() : '';
+    if (!trackId) {
+      return json({ ok: false, error: '缺少曲目 ID' }, 400);
+    }
+    const playRes = await sendMusicTrackToUser(env, url.origin, auth.user?.id || '', trackId, config, {
+      isAdmin: auth.isAdmin,
+      fromStart: false,
+    });
+    if (!playRes.ok) {
+      return json(
+        {
+          ok: false,
+          error: playRes.error || '发送音频失败',
+          ...(playRes.sourceUrl ? { sourceUrl: playRes.sourceUrl } : {}),
+        },
+        playRes.status || 400
+      );
+    }
+    return json(playRes);
   }
 
   // POST /api/checkin
@@ -372,6 +521,12 @@ export async function handleApiRequest(request, env, url, ctx = null) {
         getVisitStats(env, config),
       ]);
       return json({ ok: true, ...data, blockedSpamCount, blockedToday, visitStats });
+    }
+
+    // POST /api/admin/visitors/mark-all-read — batch clear all awaitingReply markers
+    if (path === '/api/admin/visitors/mark-all-read' && method === 'POST') {
+      const res = await markAllVisitorsRead(env);
+      return json({ ok: true, ...res });
     }
 
     // GET /api/admin/visitors/:userId
@@ -651,7 +806,10 @@ export async function handleApiRequest(request, env, url, ctx = null) {
       ]);
       return json({
         ok: true,
-        config: sanitizePublicConfig(saved, env, true, url.origin, visitStats),
+        config: await attachSignedMusicStreamUrls(
+          sanitizePublicConfig(saved, env, true, url.origin, visitStats),
+          env
+        ),
         adminConfig: sanitizeAdminConfig(saved, env, inboxStatus),
       });
     }
@@ -669,10 +827,29 @@ export async function handleApiRequest(request, env, url, ctx = null) {
       try {
         const res = await tgCall(env, 'getStickerSet', { name: packName });
         const set = res?.result;
-        const stickers = (set?.stickers || [])
+        const rawStickers = (set?.stickers || [])
           .slice(0, 60)
           .map(normalizeStickerObject)
           .filter(Boolean);
+        const stickers = await Promise.all(
+          rawStickers.map(async (st) => {
+            if (!env.BOT_TOKEN) return st;
+            const previewFid = st.thumbFileId || st.fileId;
+            const [thumbTok, fullTok] = await Promise.all([
+              previewFid ? signMediaToken(`sticker:${previewFid}`, env.BOT_TOKEN, 3600) : null,
+              st.fileId && st.fileId !== previewFid
+                ? signMediaToken(`sticker:${st.fileId}`, env.BOT_TOKEN, 3600)
+                : null,
+            ]);
+            const previewUrl = thumbTok
+              ? `/api/sticker/${encodeURIComponent(previewFid)}?exp=${thumbTok.exp}&sig=${thumbTok.sig}`
+              : '';
+            const fullPreviewUrl = fullTok
+              ? `/api/sticker/${encodeURIComponent(st.fileId)}?exp=${fullTok.exp}&sig=${fullTok.sig}`
+              : previewUrl;
+            return { ...st, previewUrl, fullPreviewUrl };
+          })
+        );
         return json({
           ok: true,
           name: set?.name || packName,
@@ -690,6 +867,49 @@ export async function handleApiRequest(request, env, url, ctx = null) {
     if (path === '/api/admin/config' && method === 'GET') {
       const inboxStatus = await loadAdminInboxStatus(env);
       return json({ ok: true, config: sanitizeAdminConfig(config, env, inboxStatus) });
+    }
+
+    // POST /api/admin/status — 1-tap scene status & auto-reply quick switch from profile card
+    if (path === '/api/admin/status' && method === 'POST') {
+      const body = await readJsonBody(request);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return json({ ok: false, error: '无效的状态参数' }, 400);
+      }
+      const profilePatch = {};
+      if (typeof body.statusTone === 'string') profilePatch.statusTone = body.statusTone;
+      if (typeof body.statusText === 'string') profilePatch.statusText = body.statusText;
+      if (typeof body.statusSticker === 'string') profilePatch.statusSticker = body.statusSticker;
+
+      const pmBotPatch = {};
+      if (typeof body.statusAutoReplyEnabled === 'boolean') {
+        pmBotPatch.statusAutoReplyEnabled = body.statusAutoReplyEnabled;
+      }
+      if (typeof body.statusAutoReplyText === 'string') {
+        pmBotPatch.statusAutoReplyText = body.statusAutoReplyText;
+      }
+
+      const patch = {
+        ...(Object.keys(profilePatch).length > 0 ? { profile: profilePatch } : {}),
+        ...(Object.keys(pmBotPatch).length > 0 ? { pmBot: pmBotPatch } : {}),
+      };
+      if (Object.keys(patch).length > 0) {
+        await savePanelConfig(env, patch);
+      }
+      const [latestCfg, inboxStatus] = await Promise.all([
+        loadPanelConfig(env),
+        loadAdminInboxStatus(env),
+      ]);
+      const visitStats = latestCfg.profile?.showVisitCounter
+        ? await getVisitStats(env, latestCfg, new Date(), { includeLastMonth: false })
+        : null;
+      return json({
+        ok: true,
+        config: await attachSignedMusicStreamUrls(
+          sanitizePublicConfig(latestCfg, env, true, url.origin, visitStats),
+          env
+        ),
+        adminConfig: sanitizeAdminConfig(latestCfg, env, inboxStatus),
+      });
     }
 
     // PUT /api/admin/config
@@ -715,6 +935,29 @@ export async function handleApiRequest(request, env, url, ctx = null) {
       // /setup is the explicit place that (re)sets it.
       if (/^https:\/\//i.test(url.origin) && !config.siteOrigin) {
         body.siteOrigin = url.origin;
+      }
+      // Never accept client-supplied Telegram fileId / fileUniqueId / sourceUrl on playlist tracks;
+      // savePanelConfig restores server-owned fields by matching existing track IDs and preserves
+      // any newly forwarded tracks newer than `baseAt`.
+      if (body.music && typeof body.music === 'object') {
+        const sanitizedMusic = {
+          ...(body.music.enabled !== undefined ? { enabled: body.music.enabled } : {}),
+          ...(body.music.title !== undefined ? { title: body.music.title } : {}),
+        };
+        if (Array.isArray(body.music.tracks)) {
+          sanitizedMusic.tracks = body.music.tracks
+            .filter((t) => t && typeof t === 'object')
+            .map((t) => ({
+              id: t.id,
+              ...(t.title !== undefined ? { title: t.title } : {}),
+              ...(t.performer !== undefined ? { performer: t.performer } : {}),
+            }));
+          const rawBaseAt = Number(body.music.baseAt);
+          if (Number.isFinite(rawBaseAt) && rawBaseAt > 0) {
+            sanitizedMusic.baseAt = Math.trunc(rawBaseAt);
+          }
+        }
+        body.music = sanitizedMusic;
       }
       const saved = await savePanelConfig(env, body);
       const nextSurfaceSig = JSON.stringify({
@@ -751,7 +994,10 @@ export async function handleApiRequest(request, env, url, ctx = null) {
         : null;
       return json({
         ok: true,
-        config: sanitizePublicConfig(latestCfg, env, true, url.origin, visitStats),
+        config: await attachSignedMusicStreamUrls(
+          sanitizePublicConfig(latestCfg, env, true, url.origin, visitStats),
+          env
+        ),
         adminConfig: sanitizeAdminConfig(latestCfg, env, inboxStatus),
       });
     }
