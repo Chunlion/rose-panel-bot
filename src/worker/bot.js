@@ -2943,6 +2943,8 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
 
     // Admin badge capture commands (/set or /setbadge, /resetbadge)
     if (isAdmin && (parsed?.cmd === 'set' || parsed?.cmd === 'setbadge')) {
+      await env.TOPIC_MAP.delete(`await_wallpaper:${uid}`);
+      await env.TOPIC_MAP.delete(`await_verify_quiz:${uid}`);
       try {
         const captured = await extractStickersFromMessage(env, msg);
         if (captured) {
@@ -3002,6 +3004,7 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
     // Admin 2-step custom sticker quiz builder (/add or /addverify)
     if (isAdmin && (parsed?.cmd === 'add' || parsed?.cmd === 'addverify')) {
       await env.TOPIC_MAP.delete(`await_badge:${uid}`);
+      await env.TOPIC_MAP.delete(`await_wallpaper:${uid}`);
       // 1-step shortcut: replying to a sticker with `/add 问题 | 正确 | 错1 | 错2 | 错3`
       let targetSticker = msg.reply_to_message?.sticker
         ? normalizeStickerObject(msg.reply_to_message.sticker)

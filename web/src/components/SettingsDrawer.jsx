@@ -69,6 +69,7 @@ import {
   normalizeStatusTone,
 } from '../lib/statusPresets.js';
 import { TgStickerMedia, TicketEmblem } from './Emblems.jsx';
+import LaunchGuideCard from './LaunchGuideCard.jsx';
 import {
   CHANGELOG_URL,
   FEEDBACK_URL,
@@ -448,6 +449,7 @@ export default function SettingsDrawer({
   const [forkAdvancedOpen, setForkAdvancedOpen] = useState(false);
   const [modesAdvancedOpen, setModesAdvancedOpen] = useState(false);
   const [welcomeAdvancedOpen, setWelcomeAdvancedOpen] = useState(false);
+  const [launchGuideOpen, setLaunchGuideOpen] = useState(false);
   const [profilePanels, setProfilePanels] = useState({
     appearance: false,
     emblem: false,
@@ -4101,6 +4103,37 @@ export default function SettingsDrawer({
         {/* Section 5: Pre-Start Greeting, Panel Entry Visibility, Auto-Reply & Optional Group Check-in */}
         {section === 'welcome' && (
           <>
+            <div className="card">
+              <button
+                type="button"
+                className="update-collapse-head"
+                aria-expanded={launchGuideOpen}
+                onClick={() => {
+                  haptic('light');
+                  setLaunchGuideOpen((v) => !v);
+                }}
+              >
+                <span className="update-collapse-title">
+                  <span>🚀 {L('部署好了怎么用起来？（免费号也能放）', 'How to Share & Use (No Premium Needed)')}</span>
+                  <span className="update-collapse-badge">{L('简介文案 / 频道 / 签名', 'Bio / Channel / Sig')}</span>
+                </span>
+                {launchGuideOpen ? (
+                  <ChevronDown size={15} style={{ flexShrink: 0 }} />
+                ) : (
+                  <ChevronRight size={15} style={{ flexShrink: 0 }} />
+                )}
+              </button>
+              {launchGuideOpen && (
+                <div style={{ marginTop: 10 }}>
+                  <LaunchGuideCard
+                    bot={botInfo}
+                    copyShareUrl={shareUrl}
+                    onToast={onToast}
+                  />
+                </div>
+              )}
+            </div>
+
             <div className="card">
               <div className="field-label" style={{ marginBottom: 8 }}>
                 👋 {L('进门欢迎引导与面板入口', 'Welcome Greeting & Entry Controls')}

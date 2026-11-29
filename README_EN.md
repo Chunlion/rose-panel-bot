@@ -5,7 +5,7 @@
 **Zero-group anti-spam Telegram PM bot where you chat, view stickers, and send photos right inside a 0.2s personal panel.**  
 Responsive dual-column layout across phones, foldables, iPad, and desktop — hosted free on Cloudflare Workers.
 
-✨ **v2.4.0 Bilingual Chinese / English UI · iOS / Android Narrow-Screen Polish · Zero-Key Curve-Drag Verification · Foldable / iPad Dual-Column**
+✨ **v2.5.0 Custom Random Wallpapers · Komari Billing & 12-Slot Ping Heatmap · Blocked Logs · Zero-Premium Bio Guide**
 
 [![Latest Release](https://img.shields.io/github/v/release/mango0114/rose-panel-bot?label=Release&logo=github&logoColor=white&labelColor=2E3136&color=A32952)](https://github.com/mango0114/rose-panel-bot/releases/latest)
 [![Stars](https://img.shields.io/github/stars/mango0114/rose-panel-bot?label=Stars&logo=github&logoColor=white&labelColor=2E3136&color=E56B92)](https://github.com/mango0114/rose-panel-bot/stargazers)
@@ -31,12 +31,12 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 ---
 
 <a id="whats-new"></a>
-## <img src="docs/assets/stickers/sparkle.webp" width="22" height="22" align="absmiddle" /> What's New in v2.4.0
+## <img src="docs/assets/stickers/sparkle.webp" width="22" height="22" align="absmiddle" /> What's New in v2.5.0
 
-- **Full Bilingual Chinese / English Mini App UI**: Covers Card/Pass, Sites, Probe, Visitors, Leaderboard, Settings, Modals, Share Poster, and 0ms Splash. Pick **Auto (Telegram / System)**, **简体中文**, or **English** at the top of Settings with live preview, while visitors can switch locally anytime via the top-bar `EN / 中` button; unmodified built-in defaults auto-translate while custom owner copy stays untouched.
-- **iOS & Android Narrow-Screen (360px) Polish**: Added overflow/truncation guards across the top bar, compact music pill, 4-column badge wall, and admin stat cards for compact Android & iOS viewports, plus synchronous first-paint `data-lang` initialization.
-- **Atomic Inline CAPTCHA Locks & KV Flood Protection (v2.3.1)**: Step-nonce locks on inline verification callbacks, cooldown deduplication + atomic D1 counters for blocked-keyword floods, and tightened `/api/sticker` & `/api/avatar` auth.
-- **Self-Hosted Zero-Key Curve-Drag Verification (v2.3.0)**: Workers-rendered broken-curve PNG challenge with server-only target coordinates and touch thumb-lift — auto-escalates high-risk spam even without Cloudflare Turnstile keys.
+- **Custom Wallpapers & Random Rotation (`/setbg` + URLs / Random APIs)**: Send `/setbg` to build a 12-photo Worker-proxied gallery, or paste HTTPS URLs / random wallpaper endpoints; renders sharp 1:1 pixels (`0px` blur / `0%` veil) with a fully transparent top probe summary bar and 1-tap `🔀` shuffle.
+- **Komari Probe Billing, 12-Slot Ping Heatmap & Concrete Metrics**: Displays Free / Long-term / Auto-renewal / remaining value badges (owner-only by default), 12 aligned 5-minute latency/loss bars over the last hour (0 extra KV writes via 5-min reuse), and concrete CPU/RAM/Disk figures.
+- **Blocked Logs Modal + Zero-Premium Placement Guide**: D1 auto-upgrades to Schema v4 (`blocked_users`, `blocked_logs`) to inspect unique blocked counts, the latest 20 logs & TG profile links; Share Sheet & Settings now generate ≤70-char `@bot` Telegram bio templates and free-account placement tips (no Telegram Premium required).
+- **Wide-Screen Liquid-Glass Top Bar & Bilingual UI (v2.4.0)**: Fixed frosted top navigation on `≥700px` screens, full Chinese / English bilingual UI with live `EN / 中` switching, and atomic inline CAPTCHA hardening.
 
 > See [CHANGELOG.md](CHANGELOG.md) for earlier releases.
 
@@ -218,6 +218,12 @@ Switch anytime inside **⚙️ Settings → 防骚扰验证** (or disable verifi
 
 <a id="faq"></a>
 ## <img src="docs/assets/stickers/ok.webp" width="22" height="22" align="absmiddle" /> FAQ
+
+<details>
+<summary><b>Do I need Telegram Premium to use or display my bot?</b></summary>
+
+**No Telegram Premium required.** Even on a free Telegram account, `@your_bot` is natively clickable in your 70-char profile bio, you can attach a 1-person Personal Channel to your profile for long links/cards, share `https://t.me/your_bot?start=src_github` on forums/GitHub, or pin the bot as your private server probe & bookmark console. Ready-to-copy ≤70-char templates are built right into **Share** and **⚙️ Settings → Welcome**.
+</details>
 
 <details>
 <summary><b>Can I use it without creating a Telegram group?</b></summary>

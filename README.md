@@ -5,7 +5,7 @@
 **免建群即可收发私信、在面板里直接聊天发图的防广告 Telegram 机器人。**  
 支持手机 / 折叠屏 / iPad / 桌面全端双栏 · 0.2 秒启动个人面板 · Cloudflare Workers 免费部署。
 
-✨ **v2.4.0 面板中英双语界面 · iOS / Android 窄屏适配加固 · 本地免 Key 曲线缺口验证 · 折叠屏 / iPad 原生双栏**
+✨ **v2.5.0 自定义随机壁纸 · Komari 账单与 12 格延迟波动条 · 已拦截明细 · 免 TG 会员简介文案指南**
 
 [![最新版本](https://img.shields.io/github/v/release/mango0114/rose-panel-bot?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=A32952)](https://github.com/mango0114/rose-panel-bot/releases/latest)
 [![Stars](https://img.shields.io/github/stars/mango0114/rose-panel-bot?label=Stars&logo=github&logoColor=white&labelColor=2E3136&color=E56B92)](https://github.com/mango0114/rose-panel-bot/stargazers)
@@ -31,12 +31,12 @@
 ---
 
 <a id="whats-new"></a>
-## <img src="docs/assets/stickers/sparkle.webp" width="22" height="22" align="absmiddle" /> v2.4.0 最近更新
+## <img src="docs/assets/stickers/sparkle.webp" width="22" height="22" align="absmiddle" /> v2.5.0 最近更新
 
-- **全面板中英双语界面**：覆盖名片/票根、小站、探针、访客管理、榜单、设置抽屉、弹窗与分享海报；在「⚙️ 设置 → 名片与外观」顶部支持 **自动跟随 Telegram/系统 / 简体中文 / English** 三档切换并实时预览，顶栏新增 `EN / 中` 快捷按钮供访客随时本地切换；未改动的内置默认文案自动双语化，站长自定义文案原样保留。
-- **iOS / Android 窄屏（360px）排版适配加固**：针对安卓小屏与 iPhone SE 补齐英文防挤爆与截断保护（顶栏音乐胶囊自动收缩、4 列成就徽章与待办统计格零溢出），首帧同步写入 `data-lang` 防闪烁。
-- **内联验证防并发 & 防刷爆免费 KV（v2.3.1）**：Emoji / 常识题 / 贴纸题库回调接入原子步骤锁与计数，重复屏蔽词刷屏冷却去重 + D1 原子计数，收紧 `/api/sticker` 与 `/api/avatar` 权限。
-- **本地免 Key 曲线缺口验证（v2.3.0）**：Workers 本地生成多折缺口曲线 PNG（坐标不下发前端、触屏自动上浮避拇指），未配 CF Turnstile 密钥时高危广告也会自动升级至此验证。
+- **自定义壁纸与随机轮播（`/setbg` + 外链 / 随机 API）**：私聊发 `/setbg` 最多攒 12 张站内缩略图墙，或填多行直链 / 随机壁纸接口；默认 `0px` 原图锐利显示，探针顶部 `3 / 3 台` 外框全透明不遮挡壁纸主体，支持探针页 **`🔀` 一键换图**。
+- **Komari 探针账单、12 格延迟波动条与具体硬件读数**：自动识别免费 / 长期 / 自动续费 / 剩余价值（默认仅站长可见）、渲染近 1 小时 12 格丢包延迟热力条（5 分钟复用缓存，0 额外 KV 写入），并在进度条下方显示具体核数/负载/内存/硬盘读数。
+- **已拦截明细弹窗 + 免 TG 会员「把名片放出去」指南**：D1 自动升级至 Schema v4，按独立用户去重统计拦截并查看最近 20 条记录与 `TG 资料` 入口；分享弹窗与设置页内置严格 ≤70 字的免费号 `@bot` 简介文案一键复制（无需 Telegram 大会员也能直接用）。
+- **宽屏液态玻璃顶栏 & 中英双语（v2.4.0）**：平板/桌面宽屏（`≥700px`）自动切为顶部固定磨砂液态玻璃导航栏；全面板支持中英双语自动跟随与顶栏 `EN / 中` 即时切换。
 
 > 更早版本与完整记录见 [更新日志 (CHANGELOG.md)](CHANGELOG.md)。
 
@@ -286,7 +286,7 @@ npx wrangler dev --ip 127.0.0.1 --port 8787 --persist-to ./.wrangler/state --sho
 ### 常用指令
 
 - **通用**：`/start` · `/panel` · `/me` · `/checkin`（群社区模式）· `/rank`（群社区模式）
-- **站长私聊**：`/set`（换动态贴纸主徽章）· `/add`（录入贴纸验证题）· `/resetbadge` · `/cancel`；私聊直推模式下引用推送消息可直接发 `/del` `/info` `/ban` `/unban` `/trust` `/reset` `/close` `/open`
+- **站长私聊**：`/setbg`（上传/清除自定义壁纸，最多 12 张）· `/set`（换动态贴纸主徽章）· `/add`（录入贴纸验证题）· `/resetbadge` · `/cancel`；私聊直推模式下引用推送消息可直接发 `/del` `/info` `/ban` `/unban` `/trust` `/reset` `/close` `/open`
 - **通知群话题内（可选）**：`/bind`（一键绑群）· `/unbind`（退回私聊直推）· `/del`（撤回私聊）· `/info` · `/ban` · `/unban` · `/trust` · `/reset` · `/close` · `/open`
 </details>
 
@@ -303,6 +303,16 @@ npx wrangler dev --ip 127.0.0.1 --port 8787 --persist-to ./.wrangler/state --sho
 
 <a id="faq"></a>
 ## <img src="docs/assets/stickers/ok.webp" width="22" height="22" align="absmiddle" /> 常见问题
+
+<details>
+<summary><b>没有 Telegram 大会员（Premium）也能用吗？部署完放在哪？</b></summary>
+
+**完全不需要 Telegram 会员！** 免费号有 4 种零门槛用法（面板「名片 → 分享」和「⚙️ 设置 → 欢迎与回复」内已内置一键复制模板）：
+1. **放在 TG 个人简介（Bio）**：免费号简介虽限 70 字且不能点外部网址，但 **`@你的机器人`** 是 Telegram 原生可点蓝字，只占十几个字（如 `📮 私聊找我 👉 @xxx_bot`）。
+2. **绑定个人频道**：Telegram 免费号同样支持在「设置 → 个人资料 → 频道」挂一个 1 人小频道，在频道里置顶长介绍和机器人入口。
+3. **论坛签名 / GitHub / 博客**：放 `https://t.me/你的机器人?start=src_nodeseek`，还能在访客页自动统计各渠道来源。
+4. **自用私有控制台**：就算完全不对外放，把机器人置顶在聊天列表，随时点开看 VPS 实时探针、收私密书签、听歌和换壁纸也一样好用。
+</details>
 
 <details>
 <summary><b>不建群能用吗？跟话题群模式有什么区别？</b></summary>

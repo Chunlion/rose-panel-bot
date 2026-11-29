@@ -12903,4 +12903,91 @@ describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & 
       clearWallpaperFilePathCache();
     }
   });
+
+  it('clears await_wallpaper when admin switches to /set or /add so sticker capture is never blocked', async () => {
+    const kv = createMemoryKV();
+    const env = {
+      BOT_TOKEN: '123456:TEST_TOKEN',
+      WEBHOOK_SECRET: 'sec_test',
+      ADMIN_IDS: '999',
+      TOPIC_MAP: kv,
+    };
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url) => {
+      const u = String(url);
+      if (u.includes('/sendMessage')) {
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+    });
+
+    try {
+      const sendUpdate = (message) =>
+        worker.fetch(
+          new Request('https://panel.test/webhook', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Telegram-Bot-Api-Secret-Token': 'sec_test',
+            },
+            body: JSON.stringify({ update_id: Math.floor(Math.random() * 1e6), message }),
+          }),
+          env
+        );
+
+      // 1. Admin enters /setbg wait state
+      await sendUpdate({
+        message_id: 101,
+        chat: { id: 999, type: 'private' },
+        from: { id: 999, is_bot: false, first_name: 'Owner' },
+        text: '/setbg',
+      });
+      expect(await kv.get('await_wallpaper:999')).toBe('1');
+
+      // 2. Admin changes mind and runs /set, then sends a sticker
+      await sendUpdate({
+        message_id: 102,
+        chat: { id: 999, type: 'private' },
+        from: { id: 999, is_bot: false, first_name: 'Owner' },
+        text: '/set',
+      });
+      expect(await kv.get('await_wallpaper:999')).toBeNull();
+      expect(await kv.get('await_badge:999')).toBe('1');
+
+      await sendUpdate({
+        message_id: 103,
+        chat: { id: 999, type: 'private' },
+        from: { id: 999, is_bot: false, first_name: 'Owner' },
+        sticker: {
+          file_id: 'CAACAgUAAxkBAAI_BADGE_TEST_1',
+          file_unique_id: 'uniq_badge_1',
+          is_animated: false,
+          is_video: false,
+          emoji: '🌹',
+        },
+      });
+      const cfg = await loadPanelConfig(env);
+      expect(cfg.profile.emblem.type).toBe('tg_sticker');
+      expect(cfg.profile.emblem.fileId).toBe('CAACAgUAAxkBAAI_BADGE_TEST_1');
+
+      // 3. Re-enter /setbg and switch to /add -> await_wallpaper must also be cleared
+      await sendUpdate({
+        message_id: 104,
+        chat: { id: 999, type: 'private' },
+        from: { id: 999, is_bot: false, first_name: 'Owner' },
+        text: '/setbg',
+      });
+      expect(await kv.get('await_wallpaper:999')).toBe('1');
+
+      await sendUpdate({
+        message_id: 105,
+        chat: { id: 999, type: 'private' },
+        from: { id: 999, is_bot: false, first_name: 'Owner' },
+        text: '/add',
+      });
+      expect(await kv.get('await_wallpaper:999')).toBeNull();
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });
