@@ -4153,10 +4153,49 @@ button.visitor-summary-pill {
     padding-bottom: calc(16px + var(--safe-bottom));
   }
 
+  /* Fixed-top frosted liquid-glass navigation bar on wide screens (>= 700px) */
   .top-bar {
+    position: sticky;
+    top: calc(8px + var(--safe-top));
+    z-index: 40;
+    isolation: isolate;
     gap: 12px;
-    margin-bottom: 12px;
-    padding: 2px 4px;
+    margin-bottom: 14px;
+    padding: 6px 10px 6px 16px;
+    border-radius: 999px;
+  }
+
+  .top-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -1;
+    background:
+      radial-gradient(ellipse 42% 130% at 14% 65%, var(--dock-glass-aura-a) 0%, transparent 72%),
+      radial-gradient(ellipse 42% 130% at 86% 35%, var(--dock-glass-aura-b) 0%, transparent 72%);
+  }
+
+  .top-bar::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    z-index: 0;
+    pointer-events: none;
+    background: var(--dock-glass-bg);
+    backdrop-filter: blur(16px) saturate(185%) brightness(1.03);
+    -webkit-backdrop-filter: blur(16px) saturate(185%) brightness(1.03);
+    border: 1px solid var(--dock-glass-border);
+    box-shadow: var(--dock-glass-shadow);
+    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0, 0, 0);
+  }
+
+  .top-bar > * {
+    position: relative;
+    z-index: 1;
   }
 
   .top-brand {
@@ -4164,7 +4203,8 @@ button.visitor-summary-pill {
   }
 
   .top-title {
-    font-size: 17px;
+    font-size: 16px;
+    text-shadow: var(--dock-glass-item-halo);
   }
 
   .top-actions {
@@ -4175,7 +4215,7 @@ button.visitor-summary-pill {
     max-width: 104px;
   }
 
-  /* Wide screens (>= 700px): merge floating tab navigation into top bar center & remove bottom dock
+  /* Wide screens (>= 700px): merge tab navigation seamlessly into the fixed glass top bar & remove bottom dock
      to eliminate dead header whitespace and reclaim ~76px of vertical canvas height (especially for Split View chat). */
   .bottom-dock-wrap {
     display: none;
@@ -4189,13 +4229,24 @@ button.visitor-summary-pill {
     min-width: 0;
   }
 
-  .top-nav-dock .bottom-dock {
+  .top-nav-dock .bottom-dock,
+  [data-dock='glass'] .top-nav-dock .bottom-dock {
     width: auto;
     min-width: 0;
     max-width: 100%;
-    padding: 4px;
-    gap: 3px;
+    padding: 0;
+    gap: 4px;
     grid-auto-columns: auto;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: none;
+    box-shadow: none;
+  }
+
+  [data-dock='glass'] .top-nav-dock .bottom-dock::before,
+  [data-dock='glass'] .top-nav-dock .bottom-dock::after {
+    display: none;
   }
 
   .top-nav-dock .dock-item {
@@ -4204,12 +4255,25 @@ button.visitor-summary-pill {
     padding: 6px 12px;
     font-size: 12.5px;
     white-space: nowrap;
+    color: var(--dock-glass-item-color);
+  }
+
+  .top-nav-dock .dock-item > span:not(.dock-badge) {
+    text-shadow: var(--dock-glass-item-halo);
   }
 
   .top-nav-dock .dock-item svg {
     width: 16px;
     height: 16px;
     flex-shrink: 0;
+    filter: var(--dock-glass-icon-halo);
+  }
+
+  .top-nav-dock .dock-item.active {
+    background: var(--dock-glass-active-bg);
+    color: var(--accent-strong);
+    font-weight: 700;
+    box-shadow: var(--dock-glass-active-shadow);
   }
 
   .top-nav-dock .dock-badge {
@@ -4458,7 +4522,7 @@ button.visitor-summary-pill {
   .visitors-master {
     display: block;
     min-width: 0;
-    height: calc(100dvh - 92px);
+    height: calc(100dvh - 102px);
     min-height: 240px;
     max-height: 820px;
     overflow-y: auto;
@@ -4488,7 +4552,7 @@ button.visitor-summary-pill {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    height: calc(100dvh - 92px);
+    height: calc(100dvh - 102px);
     min-height: 240px;
     max-height: 820px;
     background: var(--bg-elevated);
@@ -4500,7 +4564,7 @@ button.visitor-summary-pill {
 
   .preview-banner ~ main .visitors-master,
   .preview-banner ~ main .visitors-detail {
-    height: calc(100dvh - 138px);
+    height: calc(100dvh - 148px);
   }
 
   .visitors-detail-head {
@@ -4617,7 +4681,7 @@ button.visitor-summary-pill {
 
   .app-shell.has-visitors-pet .visitors-master,
   .app-shell.has-visitors-pet .visitors-detail {
-    height: calc(100dvh - 190px);
+    height: calc(100dvh - 200px);
   }
 }
 
