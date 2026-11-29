@@ -12,7 +12,6 @@ import {
   ExternalLink,
   GitFork,
   Globe,
-  Heart,
   Lock,
   MessageSquare,
   Music2,
@@ -161,18 +160,25 @@ const SUPPORT_USDT_BEP20 = '0x4e93f3cbdd3f36c9c1d78cf89aa9d0e065dd5e7d';
 
 function SupportRoseSection({ onToast }) {
   const { L } = useI18n();
+  const [payMethod, setPayMethod] = useState('afdian'); // 'afdian' | 'usdt'
   const [qrMatrix, setQrMatrix] = useState(null);
   const [copiedAddr, setCopiedAddr] = useState(false);
+  const [roseTaps, setRoseTaps] = useState(0);
+  const [stampPop, setStampPop] = useState(false);
   const copyTimerRef = React.useRef(null);
+  const stampTimerRef = React.useRef(null);
 
   useEffect(
     () => () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (stampTimerRef.current) clearTimeout(stampTimerRef.current);
     },
     []
   );
 
+  // Lazy-generate the crisp vector QR only when the owner switches to the USDT tab
   useEffect(() => {
+    if (payMethod !== 'usdt' || qrMatrix) return undefined;
     let cancelled = false;
     import('qrcode-generator')
       .then((mod) => {
@@ -194,7 +200,7 @@ function SupportRoseSection({ onToast }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [payMethod, qrMatrix]);
 
   const handleCopyUsdt = () => {
     copyText(SUPPORT_USDT_BEP20);
@@ -208,118 +214,201 @@ function SupportRoseSection({ onToast }) {
     }, 1800);
   };
 
+  const handleTapRoseStamp = () => {
+    const next = roseTaps + 1;
+    setRoseTaps(next);
+    setStampPop(true);
+    haptic('light');
+    if (stampTimerRef.current) clearTimeout(stampTimerRef.current);
+    stampTimerRef.current = setTimeout(() => {
+      stampTimerRef.current = null;
+      setStampPop(false);
+    }, 360);
+    if (next === 1) {
+      onToast(L('收到一朵小红花 🌹 谢谢支持！', 'Received a rose 🌹 Thank you!'));
+    } else if (next === 5) {
+      onToast(L('玫瑰盛开啦 💐 感谢一路陪伴 RosePanel！', 'Full bouquet unlocked 💐 Thanks for riding with RosePanel!'));
+    }
+  };
+
   return (
     <div className="support-rose-page">
-      {/* Heart Hero */}
-      <div className="support-hero">
-        <div className="support-heart-stage" aria-hidden="true">
-          <span className="support-float-heart h1">♥</span>
-          <span className="support-float-heart h2">♥</span>
-          <span className="support-float-heart h3">♥</span>
-          <span className="support-float-heart h4">♥</span>
-          <span className="support-float-heart h5">♥</span>
-          <div className="support-heart-orb">
-            <Heart size={34} fill="currentColor" strokeWidth={1.6} />
+      {/* Original RosePanel Ticket Stub Card */}
+      <div className="support-ticket-card">
+        <div className="support-ticket-top">
+          <div className="support-ticket-serial">
+            <span>ROSEPANEL · OPEN SOURCE</span>
+            <span className="support-serial-badge">AD-FREE · NO. ∞</span>
+          </div>
+
+          <div className="support-ticket-head">
+            <div className="support-ticket-copy">
+              <h3 className="support-ticket-title">
+                {L('请 Rose 喝杯咖啡', 'Buy Rose a Coffee')}
+              </h3>
+              <p className="support-ticket-desc">
+                {L(
+                  '永久免费开源、零广告、数据全留在你自己的 Cloudflare。喜欢的话，欢迎请作者续杯手冲或留一颗 Star。',
+                  'Free, open-source, ad-free, and 100% hosted on your own Cloudflare. If it helps you, buy the author a coffee or leave a Star.'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              className={`support-rose-stamp ${stampPop ? 'pop' : ''}`}
+              title={L('点一下送朵玫瑰', 'Tap to send a rose')}
+              onClick={handleTapRoseStamp}
+            >
+              <TicketEmblem emblem={{ type: 'builtin', variant: 'owner' }} size={50} />
+              {roseTaps > 0 && <span className="support-stamp-count">🌹×{roseTaps}</span>}
+            </button>
           </div>
         </div>
-        <h3 className="support-hero-title">{L('感谢你使用 RosePanel', 'Thank You for Using RosePanel')}</h3>
-        <p className="support-hero-desc">
-          {L(
-            'RosePanel 会一直免费开源，没有广告。如果它帮到了你，欢迎请作者喝杯咖啡，你的鼓励是持续更新的动力。',
-            'RosePanel stays free, open-source, and ad-free. If it helps you, feel free to buy the author a coffee — your support keeps updates going.'
-          )}
-        </p>
-      </div>
 
-      {/* Section 1: Buy Me a Coffee (Afdian) */}
-      <div className="support-section-label">{L('请作者喝杯咖啡', 'Buy Me a Coffee')}</div>
-      <button
-        type="button"
-        className="support-coffee-card"
-        onClick={() => {
-          haptic('light');
-          openExternalUrl(SUPPORT_AFDIAN_URL);
-        }}
-      >
-        <div className="support-coffee-icon" aria-hidden="true">
-          <Coffee size={20} />
+        {/* Authentic RosePanel Perforated Tear Line */}
+        <div className="support-ticket-tear" aria-hidden="true">
+          <span className="support-tear-notch left" />
+          <span className="support-tear-dash" />
+          <span className="support-tear-notch right" />
         </div>
-        <div className="support-coffee-meta">
-          <div className="support-coffee-title">{L('爱发电', 'Afdian')}</div>
-          <div className="support-coffee-sub">{L('支持支付宝、微信', 'Alipay & WeChat Pay')}</div>
-        </div>
-        <ArrowUpRight size={17} className="support-row-arrow" />
-      </button>
 
-      {/* Section 2: USDT BEP20 */}
-      <div className="support-section-label">USDT</div>
-      <div className="support-usdt-card">
-        <div className="support-qr-box" aria-label={L('USDT BEP20 收款二维码', 'USDT BEP20 QR Code')}>
-          {qrMatrix ? (
-            <svg
-              viewBox={`-2 -2 ${qrMatrix.count + 4} ${qrMatrix.count + 4}`}
-              width="164"
-              height="164"
-              shapeRendering="crispEdges"
+        {/* Bottom Stub: 2-Tab Payment Switcher */}
+        <div className="support-ticket-stub">
+          <div className="support-pay-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={payMethod === 'afdian'}
+              className={`support-pay-tab ${payMethod === 'afdian' ? 'active' : ''}`}
+              onClick={() => {
+                haptic('light');
+                setPayMethod('afdian');
+              }}
             >
-              <rect x="-2" y="-2" width={qrMatrix.count + 4} height={qrMatrix.count + 4} fill="#ffffff" />
-              {qrMatrix.cells.map(([x, y], idx) => (
-                <rect key={idx} x={x} y={y} width="1" height="1" fill="#111111" />
-              ))}
-            </svg>
+              <Coffee size={14} />
+              <span>{L('爱发电', 'Afdian')}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={payMethod === 'usdt'}
+              className={`support-pay-tab ${payMethod === 'usdt' ? 'active' : ''}`}
+              onClick={() => {
+                haptic('light');
+                setPayMethod('usdt');
+              }}
+            >
+              <span>🪙 USDT (BEP20)</span>
+            </button>
+          </div>
+
+          {payMethod === 'afdian' ? (
+            <div className="support-afdian-pane">
+              <div className="support-afdian-info">
+                <div className="support-coffee-icon" aria-hidden="true">
+                  <Coffee size={18} />
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="support-coffee-title">{L('爱发电赞助页', 'Afdian Sponsor Page')}</div>
+                  <div className="support-coffee-sub">
+                    {L('支持支付宝与微信 · 按次请喝咖啡或按月发电', 'Alipay & WeChat Pay · One-time or monthly')}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-block"
+                style={{ marginTop: 12 }}
+                onClick={() => {
+                  haptic('light');
+                  openExternalUrl(SUPPORT_AFDIAN_URL);
+                }}
+              >
+                <Coffee size={15} />
+                <span>{L('前往爱发电请杯咖啡', 'Open Afdian')}</span>
+                <ArrowUpRight size={15} />
+              </button>
+            </div>
           ) : (
-            <div className="support-qr-placeholder" />
+            <div className="support-usdt-pane">
+              <div className="support-qr-box" aria-label={L('USDT BEP20 收款二维码', 'USDT BEP20 QR Code')}>
+                {qrMatrix ? (
+                  <svg
+                    viewBox={`-2 -2 ${qrMatrix.count + 4} ${qrMatrix.count + 4}`}
+                    width="156"
+                    height="156"
+                    shapeRendering="crispEdges"
+                  >
+                    <rect x="-2" y="-2" width={qrMatrix.count + 4} height={qrMatrix.count + 4} fill="#ffffff" />
+                    {qrMatrix.cells.map(([x, y], idx) => (
+                      <rect key={idx} x={x} y={y} width="1" height="1" fill="#111111" />
+                    ))}
+                  </svg>
+                ) : (
+                  <div className="support-qr-placeholder" />
+                )}
+              </div>
+
+              <div className="support-usdt-net-row">
+                <span className="support-usdt-symbol">USDT</span>
+                <span className="support-usdt-chain">BNB Smart Chain (BEP20)</span>
+              </div>
+
+              <div className="support-usdt-address">{SUPPORT_USDT_BEP20}</div>
+
+              <button type="button" className="support-copy-btn" onClick={handleCopyUsdt}>
+                {copiedAddr ? <Check size={14} /> : <Copy size={14} />}
+                <span>{copiedAddr ? L('已复制地址', 'Copied') : L('复制收款地址', 'Copy Address')}</span>
+              </button>
+
+              <p className="support-usdt-warn">
+                {L(
+                  '仅接收 BEP20 网络的 USDT，转账前请核对链与地址。',
+                  'BNB Smart Chain (BEP20) USDT only — double-check network & address before sending.'
+                )}
+              </p>
+            </div>
           )}
         </div>
-
-        <div className="support-usdt-net-row">
-          <span className="support-usdt-symbol">USDT</span>
-          <span className="support-usdt-chain">BNB Smart Chain (BEP20)</span>
-        </div>
-
-        <div className="support-usdt-address">{SUPPORT_USDT_BEP20}</div>
-
-        <button type="button" className="support-copy-btn" onClick={handleCopyUsdt}>
-          {copiedAddr ? <Check size={14} /> : <Copy size={14} />}
-          <span>{copiedAddr ? L('已复制地址', 'Copied') : L('复制地址', 'Copy Address')}</span>
-        </button>
       </div>
 
-      <p className="support-usdt-warn">
-        {L(
-          '仅接收 BEP20 网络的 USDT。转账前请核对网络和地址，其他网络或币种转入可能无法找回。',
-          'Accepts USDT on BNB Smart Chain (BEP20) only. Double-check network and address before transferring; assets sent on other networks cannot be recovered.'
-        )}
-      </p>
-
-      {/* Section 3: Other Ways to Support */}
-      <div className="support-section-label">{L('其他支持方式', 'Other Ways to Support')}</div>
-      <div className="support-links-card">
+      {/* Horizontal 2-Column Free Support Tiles */}
+      <div className="support-free-grid">
         <button
           type="button"
-          className="support-link-row"
+          className="support-free-tile"
           onClick={() => {
             haptic('light');
             openExternalUrl(REPO_URL);
           }}
         >
-          <Star size={17} className="support-link-icon" />
-          <span>{L('在 GitHub 上点个 Star', 'Star on GitHub')}</span>
-          <ArrowUpRight size={15} className="support-row-arrow" />
+          <div className="support-free-top">
+            <Star size={17} color="var(--amber)" />
+            <ArrowUpRight size={14} className="support-row-arrow" />
+          </div>
+          <div className="support-free-title">{L('点亮 GitHub Star', 'Star on GitHub')}</div>
+          <div className="support-free-sub">{L('免费但超管用的鼓励', 'Free & means a lot')}</div>
         </button>
-        <div className="support-link-divider" />
+
         <button
           type="button"
-          className="support-link-row"
+          className="support-free-tile"
           onClick={() => {
             haptic('light');
             openExternalUrl(FEEDBACK_URL);
           }}
         >
-          <MessageSquare size={17} className="support-link-icon" />
-          <span>{L('反馈问题或提出建议', 'Report an Issue or Feedback')}</span>
-          <ArrowUpRight size={15} className="support-row-arrow" />
+          <div className="support-free-top">
+            <MessageSquare size={17} color="var(--accent)" />
+            <ArrowUpRight size={14} className="support-row-arrow" />
+          </div>
+          <div className="support-free-title">{L('反馈与提建议', 'Issues & Ideas')}</div>
+          <div className="support-free-sub">{L('一起把面板打磨更好', 'Help shape updates')}</div>
         </button>
+      </div>
+
+      <div className="support-footnote">
+        {L('Made with 🌹 by RosePanel · 感谢每一位开源同行者', 'Made with 🌹 by RosePanel · Thanks for being part of open source')}
       </div>
     </div>
   );

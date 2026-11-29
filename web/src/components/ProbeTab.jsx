@@ -88,6 +88,20 @@ function formatMoneyAmount(val) {
   return n.toFixed(2).replace(/\.?0+$/, '') || '0';
 }
 
+function formatCompactBytes(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '0B';
+  const units = ['B', 'K', 'M', 'G', 'T', 'P'];
+  let idx = 0;
+  let val = n;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx += 1;
+  }
+  const numStr = idx === 0 || val >= 100 ? String(Math.round(val)) : val.toFixed(1).replace(/\.0$/, '');
+  return `${numStr}${units[idx]}`;
+}
+
 function computeBillingInfo(billing, tzOffsetHours = 8, nowMs = Date.now()) {
   if (!billing || typeof billing !== 'object') return null;
 
@@ -546,7 +560,13 @@ export default function ProbeTab({
               )}
 
               <div className="metric-grid">
-                <div className="metric-box">
+                <div
+                  className="metric-box"
+                  title={L(
+                    `${node.cpuName || (node.cpuCores ? `${node.cpuCores} 核` : 'CPU')} · 负载 ${Number(node.load1 || 0).toFixed(2)}`,
+                    `${node.cpuName || (node.cpuCores ? `${node.cpuCores} Cores` : 'CPU')} · Load ${Number(node.load1 || 0).toFixed(2)}`
+                  )}
+                >
                   <div className="metric-top">
                     <span>CPU</span>
                     <span className="metric-val">{node.cpuUsage}%</span>
@@ -557,9 +577,20 @@ export default function ProbeTab({
                       style={{ width: `${node.cpuUsage}%` }}
                     />
                   </div>
+                  <div className="metric-sub">
+                    {node.cpuCores > 0 ? `${node.cpuCores}C · ` : ''}
+                    L {Number(node.load1 || 0).toFixed(2)}
+                  </div>
                 </div>
 
-                <div className="metric-box">
+                <div
+                  className="metric-box"
+                  title={
+                    node.ramTotal > 0
+                      ? `${formatBytes(node.ramUsed)} / ${formatBytes(node.ramTotal)}`
+                      : undefined
+                  }
+                >
                   <div className="metric-top">
                     <span>{L('内存', 'RAM')}</span>
                     <span className="metric-val">{node.ramUsage}%</span>
@@ -570,9 +601,21 @@ export default function ProbeTab({
                       style={{ width: `${node.ramUsage}%` }}
                     />
                   </div>
+                  <div className="metric-sub">
+                    {node.ramTotal > 0
+                      ? `${formatCompactBytes(node.ramUsed)} / ${formatCompactBytes(node.ramTotal)}`
+                      : '—'}
+                  </div>
                 </div>
 
-                <div className="metric-box">
+                <div
+                  className="metric-box"
+                  title={
+                    node.diskTotal > 0
+                      ? `${formatBytes(node.diskUsed)} / ${formatBytes(node.diskTotal)}`
+                      : undefined
+                  }
+                >
                   <div className="metric-top">
                     <span>{L('硬盘', 'Disk')}</span>
                     <span className="metric-val">{node.diskUsage}%</span>
@@ -582,6 +625,11 @@ export default function ProbeTab({
                       className={`progress-fill ${meterTone(node.diskUsage)}`}
                       style={{ width: `${node.diskUsage}%` }}
                     />
+                  </div>
+                  <div className="metric-sub">
+                    {node.diskTotal > 0
+                      ? `${formatCompactBytes(node.diskUsed)} / ${formatCompactBytes(node.diskTotal)}`
+                      : '—'}
                   </div>
                 </div>
               </div>
