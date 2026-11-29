@@ -220,9 +220,12 @@ Switch anytime inside **⚙️ Settings → 防骚扰验证** (or disable verifi
 ## <img src="docs/assets/stickers/ok.webp" width="22" height="22" align="absmiddle" /> FAQ
 
 <details>
-<summary><b>Do I need Telegram Premium to use or display my bot?</b></summary>
+<summary><b>Free Telegram accounts can't block direct DMs — is this still useful without Premium?</b></summary>
 
-**No Telegram Premium required.** Even on a free Telegram account, `@your_bot` is natively clickable in your 70-char profile bio, you can attach a 1-person Personal Channel to your profile for long links/cards, share `https://t.me/your_bot?start=src_github` on forums/GitHub, or pin the bot as your private server probe & bookmark console. Ready-to-copy ≤70-char templates are built right into **Share** and **⚙️ Settings → Welcome**.
+To be transparent: Telegram's "My Contacts & Premium Users only" DM lock does require Telegram Premium, so chatting loudly in public big groups on your main account can still attract group scrapers. Even without Premium, RosePanel is still genuinely useful:
+1. **Hide your main account from external scrapers**: clear your main `@username`, disable phone lookup & forwarded-message linking, and only share `@your_bot` publicly (forums, GitHub, blog, channels). Strangers must pass the 5-layer shield and two-way replies never expose your main UID or handle.
+2. **Zero-Premium placements**: `@your_bot` is natively clickable inside a free 70-char profile bio, and free accounts can also attach a 1-person Personal Channel for long intros & links (1-tap templates are built into **Share** and **⚙️ Settings → Welcome**).
+3. **Private console & auto-reply desk**: pin the bot for your Komari/Nezha probe dashboard (with billing & 12-slot ping heatmap), private bookmarks, audio playlist, and keyword auto-replies regardless of Premium status.
 </details>
 
 <details>
