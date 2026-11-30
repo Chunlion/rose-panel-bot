@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="RosePanel Bot Banner" width="100%" />
+<img src="docs/assets/banner-en.webp" alt="RosePanel Bot Banner" width="100%" />
 
 **Zero-group anti-spam Telegram PM bot where you chat, view stickers, and send photos right inside a 0.2s personal panel.**  
 Responsive dual-column layout across phones, foldables, iPad, and desktop — hosted free on Cloudflare Workers.

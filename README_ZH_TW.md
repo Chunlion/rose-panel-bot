@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="RosePanel Bot Banner" width="100%" />
+<img src="docs/assets/banner.webp" alt="RosePanel Bot Banner" width="100%" />
 
 **免建群即可收發私訊、在面板裡直接聊天傳圖的防廣告 Telegram 機器人。**  
 支援手機 / 摺疊螢幕 / iPad / 桌面全端雙欄 · 0.2 秒啟動個人面板 · Cloudflare Workers 免費部署。
