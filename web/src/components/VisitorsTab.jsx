@@ -93,6 +93,7 @@ const PROBATION_REASON_LABELS = {
 const BLOCKED_REASON_META = {
   cas: { zh: 'CAS 黑名单', en: 'CAS Blacklist', tone: 'red' },
   keyword: { zh: '敏感词拦截', en: 'Blocked Keyword', tone: 'red' },
+  ad_blast: { zh: '群发广告直封', en: 'Ad Blast Ban', tone: 'red' },
   honeypot: { zh: '蜜罐陷阱', en: 'Honeypot Trap', tone: 'amber' },
   curve_fail: { zh: '曲线验证锁定', en: 'Curve Lockout', tone: 'amber' },
   verify_fail: { zh: '验证失败锁定', en: 'Verify Lockout', tone: 'amber' },

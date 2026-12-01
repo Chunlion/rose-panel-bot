@@ -1053,6 +1053,7 @@ export default function App() {
         {effectiveTab === 'sites' && (
           <SitesTab
             sites={bootstrap?.config?.sites || []}
+            quotaHint={bootstrap?.config?.quota || null}
             isAdmin={isAdmin}
             onOpenSettings={(sec) => setSettingsSection(sec)}
             onSitesUpdated={(updatedRes) =>

@@ -6,29 +6,112 @@
 
 import { ensureSchema } from './store/d1Schema.js';
 
-const ZERO_WIDTH_REGEX = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+const ZERO_WIDTH_REGEX = /[\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]|\p{Cf}/gu;
+const COMBINING_MARKS_REGEX = /\p{Mn}/gu;
 
-// Common Cyrillic/Greek homoglyphs spammers use to bypass Latin keyword/link filters
+// Common Cyrillic/Greek/Armenian/small-caps homoglyphs spammers use to bypass Latin keyword/link filters
 const HOMOGLYPH_MAP = {
   а: 'a',
+  α: 'a',
+  ᴀ: 'a',
   е: 'e',
+  ε: 'e',
+  ᴇ: 'e',
   о: 'o',
+  ο: 'o',
+  ᴏ: 'o',
+  ø: 'o',
   р: 'p',
+  ρ: 'p',
+  ᴘ: 'p',
   с: 'c',
+  ϲ: 'c',
+  ᴄ: 'c',
   у: 'y',
+  ү: 'y',
   х: 'x',
+  χ: 'x',
   к: 'k',
+  κ: 'k',
+  ᴋ: 'k',
   м: 'm',
+  μ: 'u',
+  ᴍ: 'm',
   т: 't',
+  τ: 't',
+  ᴛ: 't',
+  ŧ: 't',
   н: 'h',
+  ʜ: 'h',
   в: 'b',
+  ʙ: 'b',
   і: 'i',
+  ι: 'i',
+  ɪ: 'i',
   ј: 'j',
   ѕ: 's',
+  տ: 's',
+  ꜱ: 's',
   ԁ: 'd',
+  ɗ: 'd',
+  ᴅ: 'd',
   ɡ: 'g',
   ν: 'v',
+  ѵ: 'v',
+  υ: 'u',
+  ս: 'u',
+  ᴜ: 'u',
+  ӏ: 'l',
+  ⅼ: 'l',
+  ո: 'n',
+  г: 'r',
+  ԝ: 'w',
+  ᴢ: 'z',
 };
+
+// High-confidence commercial TG ad-blast signatures (0% overlap with everyday human DMs)
+const HARD_AD_BLAST_PHRASES = [
+  '退订广告',
+  '购买广告',
+  '投放广告',
+  '广告位招商',
+  '点击这里购买广告',
+  '点击购买广告',
+  '代发广告',
+  '群发广告',
+  '拉新活动来袭',
+  '流量价格即将暴涨',
+  '内部5折优惠券',
+  '协议号出售',
+  '老号批发',
+  '成品号出售',
+  '实名号出售',
+  '跑分代收',
+  '承兑跑分',
+];
+
+// Secondary commercial blast cues: trigger auto-ban ONLY when paired with a link/mention AND >=2 distinct cues
+const COMBO_AD_BLAST_CUES = [
+  '优惠券',
+  '锁定低价',
+  '月活用户',
+  '拉新活动',
+  '流量价格',
+  '限量发放',
+  '不要外传',
+  '快搜',
+  '百万usdt',
+  'usdt返利',
+  '稳赚不赔',
+  '合约喊单',
+  '日结兼职',
+  '充值返水',
+  '免费送粉',
+  '全网引流',
+  '点击这里领取',
+  '限时5折',
+  '限时折扣',
+];
 
 const SPAM_STATS_KEY = 'stats:blocked_spam';
 const D1_SPAM_TOTAL_KEY = 'stats:blocked_spam:d1';
@@ -43,6 +126,7 @@ export const BLOCKED_DAILY_TTL_SECONDS = 3 * 86400; // 3 days
 const VALID_BLOCKED_REASONS = new Set([
   'cas',
   'keyword',
+  'ad_blast',
   'honeypot',
   'curve_fail',
   'verify_fail',
@@ -292,15 +376,21 @@ function hasPhoneNumber(text) {
 }
 
 /**
- * Strips invisible zero-width characters, folds full-width Unicode (NFKC),
- * and normalizes common homoglyphs into clean lowercase text for reliable matching.
+ * Strips invisible zero-width / Unicode Format characters (\p{Cf}), combining diacritical marks (\p{Mn}),
+ * folds full-width Unicode (NFKC), and normalizes common Cyrillic/Greek/Armenian/small-caps homoglyphs.
  */
 export function normalizeAntiSpamText(raw = '') {
   const input = String(raw || '');
   const zeroWidthMatches = input.match(ZERO_WIDTH_REGEX);
   const zeroWidthCount = zeroWidthMatches ? zeroWidthMatches.length : 0;
 
-  const stripped = input.replace(ZERO_WIDTH_REGEX, '').normalize('NFKC').toLowerCase();
+  const stripped = input
+    .replace(ZERO_WIDTH_REGEX, '')
+    .normalize('NFKC')
+    .normalize('NFD')
+    .replace(COMBINING_MARKS_REGEX, '')
+    .normalize('NFC')
+    .toLowerCase();
   let folded = '';
   for (const ch of stripped) {
     folded += HOMOGLYPH_MAP[ch] || ch;
@@ -310,6 +400,62 @@ export function normalizeAntiSpamText(raw = '') {
     normalized: folded,
     zeroWidthCount,
   };
+}
+
+/**
+ * Collapses separator-obfuscated tokens (`u.s.d.t`, `u s d t`, `u-s-d-t`, `购·买·广·告`)
+ * without collapsing normal multi-word English prose (`us data` stays `us data`).
+ */
+function buildSeparatorCollapsedText(normalized = '') {
+  const s = String(normalized || '');
+  if (!s) return '';
+  // Collapse punctuation/space separators between isolated single ASCII alnum chars: `u.s.d.t` / `u s d t` -> `usdt`
+  let out = s.replace(/(?<![a-z0-9])([a-z0-9])(?:[\s._\-·•/\\|*~'"`]+([a-z0-9]))+(?![a-z0-9])/gi, (m) =>
+    m.replace(/[\s._\-·•/\\|*~'"`]+/g, '')
+  );
+  // Collapse decorative separators inserted between CJK characters: `购·买·广·告` / `购 买 广 告` -> `购买广告`
+  out = out.replace(/([\u4e00-\u9fa5])[\s._\-·•/\\|*~'"`]+(?=[\u4e00-\u9fa5])/g, '$1');
+  return out;
+}
+
+function matchesNormalizedPhrase(normalizedText, compactText, phrase) {
+  if (!phrase) return false;
+  if (normalizedText.includes(phrase)) return true;
+  const compactPhrase = phrase.replace(/[\s._\-·•/\\|*~'"`]+/g, '');
+  if (compactPhrase.length >= 2 && compactText.includes(compactPhrase)) {
+    // Require ASCII-only compact keywords to be >=3 chars so short 2-letter tokens don't false-match
+    if (/^[a-z0-9]+$/.test(compactPhrase) && compactPhrase.length < 3) return false;
+    return true;
+  }
+  return false;
+}
+
+export function detectObviousSpamAd(msg = {}, precomputed = null) {
+  const rawText = String(msg.text || msg.caption || '');
+  const textNorm = precomputed?.textNorm ?? normalizeAntiSpamText(rawText).normalized;
+  if (!textNorm.trim()) return { isObviousSpamAd: false, signal: '' };
+  const compactText = precomputed?.compactText ?? buildSeparatorCollapsedText(textNorm);
+
+  for (const phrase of HARD_AD_BLAST_PHRASES) {
+    if (matchesNormalizedPhrase(textNorm, compactText, phrase)) {
+      return { isObviousSpamAd: true, signal: phrase };
+    }
+  }
+
+  const hasLinkOrMention = Boolean(precomputed?.hasLinkOrMention);
+  if (hasLinkOrMention) {
+    const matchedCues = [];
+    for (const cue of COMBO_AD_BLAST_CUES) {
+      if (matchesNormalizedPhrase(textNorm, compactText, cue)) {
+        matchedCues.push(cue);
+        if (matchedCues.length >= 2) {
+          return { isObviousSpamAd: true, signal: matchedCues.join('+') };
+        }
+      }
+    }
+  }
+
+  return { isObviousSpamAd: false, signal: '' };
 }
 
 export function parseBlockedKeywords(raw = '') {
@@ -396,11 +542,20 @@ export function assessIncomingRisk(msg = {}, pmBotConfig = {}) {
 
   // 2. Contains external URL or t.me link (in text or hidden text_link entity)
   const entities = [...(msg.entities || []), ...(msg.caption_entities || [])];
+  const entityUrls = entities
+    .filter((e) => e.type === 'text_link' && e.url)
+    .map((e) => normalizeAntiSpamText(e.url).normalized)
+    .filter(Boolean);
+  const combinedWithLinks = entityUrls.length > 0 ? `${combinedNorm}\n${entityUrls.join('\n')}` : combinedNorm;
+  const compactCombined = buildSeparatorCollapsedText(combinedWithLinks);
+  const compactTextOnly = buildSeparatorCollapsedText(textInfo.normalized);
+
   const hasEntityLink = entities.some(
     (e) => e.type === 'url' || e.type === 'text_link' || (e.type === 'mention' && rawText.length > 40)
   );
   const hasRegexLink = /(?:https?:\/\/|t\.me\/|telegram\.me\/|wa\.me\/)/i.test(textInfo.normalized);
-  if (hasEntityLink || hasRegexLink) reasons.push('contains_link');
+  const hasAnyLink = hasEntityLink || hasRegexLink;
+  if (hasAnyLink) reasons.push('contains_link');
 
   // 3. Zero-width invisible character obfuscation
   if (textInfo.zeroWidthCount >= 3 || nameInfo.zeroWidthCount >= 3) {
@@ -412,20 +567,34 @@ export function assessIncomingRisk(msg = {}, pmBotConfig = {}) {
     reasons.push('suspicious_profile_name');
   }
 
-  // 5. Admin custom blocked keywords (evaluated after de-obfuscation!)
+  // 5. Admin custom blocked keywords (evaluated after de-obfuscation, separator collapse & text_link URL scan!)
   const keywords = parseBlockedKeywords(pmBotConfig.blockedKeywords || '');
-  const matchedKeyword = keywords.find((kw) => kw && combinedNorm.includes(kw)) || '';
+  const matchedKeyword =
+    keywords.find((kw) => kw && matchesNormalizedPhrase(combinedWithLinks, compactCombined, kw)) || '';
   if (matchedKeyword) {
     reasons.push(`blocked_keyword:${matchedKeyword}`);
+  }
+
+  // 6. Built-in high-confidence commercial TG ad-blast detector (zero overlap with normal human DMs)
+  const hasAnyMention = entities.some((e) => e.type === 'mention') || MENTION_RE.test(textInfo.normalized);
+  const adBlast = detectObviousSpamAd(msg, {
+    textNorm: textInfo.normalized,
+    compactText: compactTextOnly,
+    hasLinkOrMention: hasAnyLink || hasAnyMention,
+  });
+  if (adBlast.isObviousSpamAd) {
+    reasons.push(`ad_blast:${adBlast.signal}`);
   }
 
   return {
     isBlockedKeyword: Boolean(matchedKeyword),
     matchedKeyword,
+    isObviousSpamAd: adBlast.isObviousSpamAd,
+    adBlastSignal: adBlast.signal,
     isHighRisk: reasons.length > 0,
     isForwarded,
     isMedia,
-    hasLink: hasEntityLink || hasRegexLink,
+    hasLink: hasAnyLink,
     reasons,
   };
 }

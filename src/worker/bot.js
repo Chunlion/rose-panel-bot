@@ -1173,7 +1173,11 @@ async function checkAndApplyProbation(env, requestOrigin, msg, config = null) {
       reasons: check.reasons,
       at: now,
     });
-    await sendPendingReviewNotice(env, requestOrigin, msg.from, preview, check.reasons).catch(() => {});
+    // Default quiet mode: keep held probation messages inside Mini App "访客 → 待审核" only,
+    // without creating garbage topics or forwarding ad copy to the notification group.
+    if (cfg?.pmBot?.probation?.notifyInChat === true) {
+      await sendPendingReviewNotice(env, requestOrigin, msg.from, preview, check.reasons).catch(() => {});
+    }
     return true;
   }
 
@@ -1284,6 +1288,19 @@ async function flushPendingMessages(env, requestOrigin, state, config = null) {
       document: item.document || null,
     };
     if (!skipProbation) {
+      const replayRisk = assessIncomingRisk(replayedMsg, cfg.pmBot);
+      if (replayRisk.isBlockedKeyword || replayRisk.isObviousSpamAd) {
+        if (uid && env?.TOPIC_MAP) {
+          await env.TOPIC_MAP.put(`banned:${uid}`, '1').catch(() => {});
+        }
+        await recordBlockedSpam(env, cfg, {
+          reason: replayRisk.isBlockedKeyword ? 'keyword' : 'ad_blast',
+          user: replayedMsg.from,
+          detail: replayRisk.matchedKeyword || replayRisk.adBlastSignal || '',
+          preview: replayedMsg.text || replayedMsg.caption || '',
+        }).catch(() => {});
+        return;
+      }
       const held = await checkAndApplyProbation(env, requestOrigin, replayedMsg, cfg).catch(() => false);
       if (held) continue;
     }
@@ -2922,13 +2939,17 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
 
     if (!isAdmin && !isBanned && verified !== 'trusted') {
       const risk = assessIncomingRisk(edited, config.pmBot);
-      if (risk.isBlockedKeyword || risk.hasLink || risk.reasons.includes('zero_width_obfuscation')) {
+      if (risk.isBlockedKeyword || risk.isObviousSpamAd || risk.hasLink || risk.reasons.includes('zero_width_obfuscation')) {
+        if (risk.isObviousSpamAd) {
+          await env.TOPIC_MAP.put(`banned:${uid}`, '1').catch(() => {});
+        }
         await recordBlockedSpam(env, config, {
-          reason: 'edit_guard',
+          reason: risk.isObviousSpamAd ? 'ad_blast' : 'edit_guard',
           user: edited.from,
-          detail: risk.matchedKeyword || (risk.hasLink ? 'link' : 'obfuscation'),
+          detail: risk.matchedKeyword || risk.adBlastSignal || (risk.hasLink ? 'link' : 'obfuscation'),
           preview: edited.text || edited.caption || '',
         });
+        if (risk.isObviousSpamAd) return;
         const activeGroupId = await resolveSupergroupId(env);
         const detail = await getVisitorDetail(env, uid, activeGroupId);
         if (detail?.thread_id && activeGroupId) {
@@ -3537,18 +3558,26 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
     const verified = await env.TOPIC_MAP.get(`verified:${uid}`);
     const isTrusted = verified === 'trusted';
 
-    // Layer 2 & 4: Evaluate de-obfuscated keyword blocklist BEFORE rate-limit KV writes so
-    // blocked-keyword floods can never exhaust Cloudflare's free daily KV write quota.
+    // Layer 2 & 4: Evaluate de-obfuscated keyword blocklist & built-in commercial ad-blast detector
+    // BEFORE rate-limit KV writes so spam floods can never exhaust Cloudflare's free daily KV write quota.
     const risk = !isAdmin && !isTrusted ? assessIncomingRisk(msg, config.pmBot) : null;
-    if (risk?.isBlockedKeyword) {
-      const kwMuted = await env.TOPIC_MAP.get(`kw_spam_cool:${uid}`);
+    if (risk?.isBlockedKeyword || risk?.isObviousSpamAd) {
+      const isAdBlast = !risk.isBlockedKeyword && risk.isObviousSpamAd;
+      const shouldAutoBan =
+        isAdBlast || !verified || Boolean(await env.TOPIC_MAP.get(`probation:${uid}`).catch(() => null));
+      const kwMuted = shouldAutoBan ? false : Boolean(await env.TOPIC_MAP.get(`kw_spam_cool:${uid}`));
+      if (shouldAutoBan) {
+        await env.TOPIC_MAP.put(`banned:${uid}`, '1').catch(() => {});
+      }
       if (!kwMuted) {
-        const cooldownMins = Math.max(1, Number(config.pmBot.cooldownMinutes || 10));
-        await env.TOPIC_MAP.put(`kw_spam_cool:${uid}`, '1', { expirationTtl: cooldownMins * 60 }).catch(() => {});
+        if (!shouldAutoBan) {
+          const cooldownMins = Math.max(1, Number(config.pmBot.cooldownMinutes || 10));
+          await env.TOPIC_MAP.put(`kw_spam_cool:${uid}`, '1', { expirationTtl: cooldownMins * 60 }).catch(() => {});
+        }
         await recordBlockedSpam(env, config, {
-          reason: 'keyword',
+          reason: isAdBlast ? 'ad_blast' : 'keyword',
           user: msg.from,
-          detail: risk.matchedKeyword || '',
+          detail: risk.matchedKeyword || risk.adBlastSignal || '',
           preview: msg.text || msg.caption || '',
         });
       }

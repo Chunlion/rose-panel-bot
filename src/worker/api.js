@@ -25,6 +25,7 @@ import { getLeaderboard, getMemberTicket, performCheckin } from './checkin.js';
 import {
   BADGE_CATALOG,
   LEVELS,
+  isSameUrlOrigin,
   loadBannerConfigFast,
   loadPanelConfig,
   loadWallpaperConfigFast,
@@ -33,7 +34,14 @@ import {
   savePanelConfig,
 } from './config.js';
 import { fetchProbeStatus, summarizeNodes } from './komari.js';
+import { decorateAdminQuotaConfig, fetchQuotaSnapshot, testSingleQuotaItem } from './quota.js';
 import { isOwnerUnreachable, resolveInboxMode } from './inbox.js';
+
+async function buildAdminConfigResponse(cfg, env, inboxStatus = {}) {
+  const sanitized = sanitizeAdminConfig(cfg, env, inboxStatus);
+  sanitized.quota = await decorateAdminQuotaConfig(cfg.quota, env);
+  return sanitized;
+}
 import {
   DEFAULT_SEARCH_LIMIT,
   MAX_HISTORY_PAGE_LIMIT,
@@ -453,7 +461,7 @@ export async function handleApiRequest(request, env, url, ctx = null) {
       isPreview: auth.isPreview,
       startParam: auth.startParam,
       config: publicConfig,
-      adminConfig: auth.isAdmin ? sanitizeAdminConfig(config, env, inboxStatus) : null,
+      adminConfig: auth.isAdmin ? await buildAdminConfigResponse(config, env, inboxStatus) : null,
       checkin,
       levels: LEVELS,
       badges: BADGE_CATALOG,
@@ -916,7 +924,7 @@ export async function handleApiRequest(request, env, url, ctx = null) {
           sanitizePublicConfig(saved, env, true, url.origin, visitStats),
           env
         ),
-        adminConfig: sanitizeAdminConfig(saved, env, inboxStatus),
+        adminConfig: await buildAdminConfigResponse(saved, env, inboxStatus),
       });
     }
 
@@ -972,7 +980,7 @@ export async function handleApiRequest(request, env, url, ctx = null) {
     // GET /api/admin/config
     if (path === '/api/admin/config' && method === 'GET') {
       const inboxStatus = await loadAdminInboxStatus(env);
-      return json({ ok: true, config: sanitizeAdminConfig(config, env, inboxStatus) });
+      return json({ ok: true, config: await buildAdminConfigResponse(config, env, inboxStatus) });
     }
 
     // POST /api/admin/status — 1-tap scene status & auto-reply quick switch from profile card
@@ -1014,7 +1022,7 @@ export async function handleApiRequest(request, env, url, ctx = null) {
           sanitizePublicConfig(latestCfg, env, true, url.origin, visitStats),
           env
         ),
-        adminConfig: sanitizeAdminConfig(latestCfg, env, inboxStatus),
+        adminConfig: await buildAdminConfigResponse(latestCfg, env, inboxStatus),
       });
     }
 
@@ -1105,17 +1113,31 @@ export async function handleApiRequest(request, env, url, ctx = null) {
           sanitizePublicConfig(latestCfg, env, true, url.origin, visitStats),
           env
         ),
-        adminConfig: sanitizeAdminConfig(latestCfg, env, inboxStatus),
+        adminConfig: await buildAdminConfigResponse(latestCfg, env, inboxStatus),
       });
     }
 
     // POST /api/admin/probe/test
     if (path === '/api/admin/probe/test' && method === 'POST') {
       const body = await readJsonBody(request);
+      const nextUrl = body?.url !== undefined ? body.url : config.probe.url;
+      const originChanged =
+        Boolean(config.probe.url) &&
+        Boolean(nextUrl) &&
+        !isSameUrlOrigin(config.probe.url, nextUrl);
+      if (originChanged && body?.apiKey === '********') {
+        return json({ ok: false, error: '更换探针域名后不能沿用旧密钥，请重新填写或清空 API Key 再测试' }, 400);
+      }
+      const explicitKeyProvided = body?.apiKey !== undefined && body?.apiKey !== '********';
       const testProbeConfig = {
         ...config.probe,
         ...(body || {}),
-        apiKey: body?.apiKey === '********' ? config.probe.apiKey : body?.apiKey ?? config.probe.apiKey,
+        apiKey: explicitKeyProvided
+          ? String(body.apiKey || '').trim()
+          : originChanged
+            ? ''
+            : config.probe.apiKey,
+        _skipEnvKeyFallback: originChanged || explicitKeyProvided,
       };
       if (!String(testProbeConfig.url || '').trim() && !testProbeConfig.demoMode) {
         return json({ ok: false, error: '请先填写探针地址再测试连接' }, 400);
@@ -1135,6 +1157,30 @@ export async function handleApiRequest(request, env, url, ctx = null) {
         return json({ ok: false, error: '发送过于频繁，每分钟最多测试 3 次' }, 429);
       }
       const result = await sendTestProbeAlert(env, url.origin, config);
+      return json(result, result.ok ? 200 : 400);
+    }
+
+    // GET /api/admin/quota — admin-only lazy-loaded API quota & balance snapshot (10m KV cache, 24h stale fallback)
+    if (path === '/api/admin/quota' && method === 'GET') {
+      const forceRefresh = url.searchParams.get('force') === '1';
+      if (forceRefresh) {
+        const uid = String(auth.user?.id || 'admin');
+        if (!(await checkRateLimit(env, `rl:quota_refresh:${uid}`, 6, 60))) {
+          return json({ ok: false, error: '刷新过于频繁，请稍后再试（每分钟最多 6 次）' }, 429);
+        }
+      }
+      const snapshot = await fetchQuotaSnapshot(env, config.quota, { forceRefresh });
+      return json(snapshot, 200);
+    }
+
+    // POST /api/admin/quota/test — admin-only single-item connection test (no cache write, origin-bound)
+    if (path === '/api/admin/quota/test' && method === 'POST') {
+      const uid = String(auth.user?.id || 'admin');
+      if (!(await checkRateLimit(env, `rl:quota_test:${uid}`, 10, 60))) {
+        return json({ ok: false, error: '测试过于频繁，请稍后再试' }, 429);
+      }
+      const body = await readJsonBody(request);
+      const result = await testSingleQuotaItem(env, config.quota, body);
       return json(result, result.ok ? 200 : 400);
     }
 

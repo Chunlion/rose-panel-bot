@@ -6558,12 +6558,14 @@ describe('New visitor probation & pending message review (v1.10)', () => {
     }
   });
 
-  it('holds suspicious messages during probation without forwarding, sends silent alert, and decrements/clears on clean messages', async () => {
+  it('holds suspicious messages during probation silently by default, sends chat alert only when notifyInChat is enabled, and decrements/clears on clean messages', async () => {
     const kv = createTrackingKV();
     const env = makeEnv({ TOPIC_MAP: kv, BOT_TOKEN: '123456:PROB_HOLD', ADMIN_IDS: '10001', SUPERGROUP_ID: '-100888999' });
     const tg = mockTelegramProbation();
 
     try {
+      // Explicitly verify opt-in notifyInChat: true delivers single silent chat alert with inline buttons
+      await savePanelConfig(env, { pmBot: { probation: { notifyInChat: true } } });
       await kv.put('verified:51001', 'emoji:v1');
       await kv.put('probation:51001', JSON.stringify({ left: 2, until: Date.now() + 3600 * 1000 }));
 
@@ -6925,9 +6927,10 @@ describe('New visitor probation & pending message review (v1.10)', () => {
     }
   });
 
-  it('sends silent DM review alert and handles rv:ban callback in Bot DM mode', async () => {
+  it('sends silent DM review alert when notifyInChat is enabled and handles rv:ban callback in Bot DM mode', async () => {
     const kv = createTrackingKV();
     const env = makeEnv({ TOPIC_MAP: kv, BOT_TOKEN: '123456:PROB_DM', ADMIN_IDS: '10001' });
+    await savePanelConfig(env, { pmBot: { probation: { notifyInChat: true } } });
     await kv.put('verified:54001', 'emoji:v1');
     await kv.put('probation:54001', JSON.stringify({ left: 3, until: Date.now() + 3600 * 1000 }));
 
@@ -7109,8 +7112,11 @@ describe('Customizable navigation order (v1.10)', () => {
 describe('Blocked keyword presets & normalization matching (v1.10)', () => {
   it('defaults blockedKeywords to empty and contains only ad-specific phrases without generic single words', () => {
     expect(DEFAULT_CONFIG.pmBot.blockedKeywords).toBe('');
-    expect(KEYWORD_PRESET_GROUPS).toHaveLength(6);
-    expect(ALL_KEYWORD_PRESETS.length).toBe(27);
+    expect(KEYWORD_PRESET_GROUPS).toHaveLength(7);
+    expect(ALL_KEYWORD_PRESETS.length).toBe(34);
+    expect(ALL_KEYWORD_PRESETS).toContain('USDT');
+    expect(ALL_KEYWORD_PRESETS).toContain('购买广告');
+    expect(ALL_KEYWORD_PRESETS).toContain('退订广告');
     for (const riskySingleWord of ['代理', '推广', '投资', '兼职']) {
       expect(ALL_KEYWORD_PRESETS).not.toContain(riskySingleWord);
     }
@@ -13275,6 +13281,102 @@ describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & 
     } finally {
       globalThis.fetch = origFetch;
       clearWallpaperFilePathCache();
+    }
+  });
+
+  it('silently holds probation messages without polluting notification group, auto-bans obvious TG ad blasts, and defeats obfuscated USDT variants', async () => {
+    const kv = createMemoryKV();
+    const env = {
+      BOT_TOKEN: '123456:SPAM_HARDEN',
+      WEBHOOK_SECRET: 'sec_test',
+      ADMIN_IDS: '10001',
+      SUPERGROUP_ID: '-100888999',
+      TOPIC_MAP: kv,
+    };
+
+    const tgCalls = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, init) => {
+      const u = String(url);
+      const method = u.split('/').pop();
+      const body = init?.body ? JSON.parse(init.body) : {};
+      tgCalls.push({ method, body });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 900 + tgCalls.length } }), {
+        status: 200,
+      });
+    });
+
+    try {
+      // 1. Default probation (notifyInChat: false): holds suspicious link message in Mini App ONLY
+      //    -> ZERO createForumTopic, ZERO sendMessage to notification group!
+      await kv.put('verified:88001', 'emoji:v1');
+      await kv.put('probation:88001', JSON.stringify({ left: 3, until: Date.now() + 3600 * 1000 }));
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 701,
+            from: { id: 88001, first_name: 'MaybeHuman' },
+            chat: { id: 88001, type: 'private' },
+            text: '你好，这是我的博客 https://myblog.example.org/post',
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      expect(tgCalls).toHaveLength(0);
+      const heldVisitor = await getVisitorDetail(env, '88001');
+      expect(heldVisitor.pendingReview).toHaveLength(1);
+      expect(await kv.get('banned:88001')).toBeNull();
+
+      // 2. Real-world TG ad blast after passing verification (even with empty blockedKeywords!)
+      //    -> instant silent drop + permanent auto-ban + ZERO topic + ZERO notification + logged as ad_blast
+      await kv.put('verified:8474169955', 'emoji:v1');
+      await kv.put('probation:8474169955', JSON.stringify({ left: 3, until: Date.now() + 3600 * 1000 }));
+      await handleTelegramUpdate(
+        {
+          message: {
+            message_id: 702,
+            from: { id: 8474169955, first_name: 'Saurabh', last_name: 'Raut' },
+            chat: { id: 8474169955, type: 'private' },
+            text: '💥 四百万月活用户的选择\n🔥 快搜百万 usdt 拉新活动来袭，流量价格即将暴涨！\n💥 现在购买广告，锁定低价！\n🎁 点击这里购买广告并领取内部5折优惠券\n退订广告',
+            entities: [{ type: 'text_link', offset: 48, length: 8, url: 'https://ad.spam.example' }],
+          },
+        },
+        env,
+        'https://panel.test'
+      );
+      expect(tgCalls).toHaveLength(0);
+      expect(await kv.get('banned:8474169955')).toBe('1');
+      expect((await getVisitorDetail(env, '8474169955')).pendingReview).toEqual([]);
+      const overview = await getBlockedSpamOverview(env);
+      expect(overview.logs.some((l) => l.uid === '8474169955' && l.reason === 'ad_blast')).toBe(true);
+
+      // 3. Hardened USDT de-obfuscation: soft hyphen, CGJ, combining marks, small caps, homoglyphs, separators, text_link URL
+      const variants = [
+        { text: '快搜百万 u\u00ADsdt 活动' },
+        { text: '快搜百万 u\u034Fsdt 活动' },
+        { text: '快搜百万 u\u0301sd\u0301t 活动' },
+        { text: '快搜百万 ᴜꜱᴅᴛ 活动' },
+        { text: '快搜百万 ստԁт 活动' },
+        { text: '快搜百万 u.s.d.t 活动' },
+        { text: '快搜百万 u s d t 活动' },
+        { text: '点击领取', entities: [{ type: 'text_link', offset: 0, length: 4, url: 'https://pay.example/usdt-promo' }] },
+      ];
+      for (const variant of variants) {
+        const res = assessIncomingRisk({ ...variant, from: { first_name: 'Spammer' } }, { blockedKeywords: 'USDT' });
+        expect(res.isBlockedKeyword).toBe(true);
+        expect(res.matchedKeyword).toBe('usdt');
+      }
+
+      // Normal human message mentioning a coupon (no link, not an ad blast) must NOT trigger ad_blast
+      const innocent = assessIncomingRisk(
+        { text: '刚才领了一张咖啡优惠券，谢谢分享！', from: { first_name: 'Friend' } },
+        { blockedKeywords: 'USDT' }
+      );
+      expect(innocent.isBlockedKeyword).toBe(false);
+      expect(innocent.isObviousSpamAd).toBe(false);
+    } finally {
+      globalThis.fetch = origFetch;
     }
   });
 });

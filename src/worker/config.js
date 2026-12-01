@@ -26,6 +26,12 @@ import {
   normalizePetWidget,
 } from '../../web/src/lib/pets.js';
 import {
+  DEFAULT_QUOTA_CONFIG,
+  normalizeQuotaConfig,
+  sanitizeAdminPublicQuotaHint,
+  syncQuotaKeysFromIncoming,
+} from './quota.js';
+import {
   STATUS_STICKER_IDS,
   STATUS_TONES,
   normalizeStatusSticker,
@@ -144,6 +150,7 @@ export const DEFAULT_PROBATION = {
   maxMessages: 3, // 1–20
   hours: 24, // 1–168
   allowDomains: [], // 链接白名单，例如 ['github.com', 'example.com']，匹配域名本身及其子域名
+  notifyInChat: false, // 默认静默收进小程序「访客 → 待审核」，不往通知群/私聊发广告正文、不提前建话题
 };
 
 export const DEFAULT_MUSIC = {
@@ -673,6 +680,7 @@ export const DEFAULT_CONFIG = {
     billingVisibility: 'admin', // admin | public (price, expiry & remaining value default to owner-only)
     alerts: structuredClone(DEFAULT_PROBE_ALERTS),
   },
+  quota: structuredClone(DEFAULT_QUOTA_CONFIG),
   community: {
     enableCheckin: false, // 个人名片模式默认关闭；群社区部署时可一键开启
     showBadges: true, // 是否在票根页展示成就徽章墙，可单独隐藏
@@ -942,6 +950,7 @@ export function normalizeProbation(baseProbation = DEFAULT_PROBATION, override =
     maxMessages: clampInt(ov.maxMessages ?? base.maxMessages, 1, 20, DEFAULT_PROBATION.maxMessages),
     hours: clampInt(ov.hours ?? base.hours, 1, 168, DEFAULT_PROBATION.hours),
     allowDomains,
+    notifyInChat: Boolean(ov.notifyInChat ?? base.notifyInChat ?? DEFAULT_PROBATION.notifyInChat),
   };
 }
 
@@ -1145,6 +1154,7 @@ export function mergeConfig(base, override) {
       ...base.updater,
       ...(override.updater || {}),
     },
+    quota: normalizeQuotaConfig(override.quota !== undefined ? override.quota : base.quota),
     music: normalizeMusic(base.music, override.music),
     ui: {
       navOrder: normalizeNavOrder(override.ui?.navOrder ?? base.ui?.navOrder),
@@ -1194,7 +1204,6 @@ export async function loadPanelConfig(env) {
   }
   // PROBE_* are the generic names; KOMARI_* are kept for backward compatibility
   const envProbeUrl = env.PROBE_URL || env.KOMARI_URL;
-  const envProbeKey = env.PROBE_API_KEY || env.KOMARI_API_KEY;
   const envProbeProvider = String(env.PROBE_PROVIDER || '').trim().toLowerCase();
   if (!saved?.probe?.provider && PROBE_PROVIDER_IDS.includes(envProbeProvider)) {
     merged.probe.provider = envProbeProvider;
@@ -1205,9 +1214,9 @@ export async function loadPanelConfig(env) {
   if (!merged.probe.publicUrl && (merged.probe.url || envProbeUrl)) {
     merged.probe.publicUrl = merged.probe.url || envProbeUrl;
   }
-  if (!merged.probe.apiKey && envProbeKey) {
-    merged.probe.apiKey = envProbeKey;
-  }
+  // NOTE: Intentionally do NOT copy env.PROBE_API_KEY / env.KOMARI_API_KEY into merged.probe.apiKey
+  // so saving Settings never persists an environment Secret in plaintext inside KV.
+  // Runtime fallback is resolved inside komari.js when probe.apiKey is empty.
   if (saved?.community?.enableCheckin === undefined && env.ENABLE_CHECKIN !== undefined) {
     merged.community.enableCheckin = String(env.ENABLE_CHECKIN).toLowerCase() === 'true';
   }
@@ -1293,6 +1302,23 @@ export async function loadBannerConfigFast(env) {
   return normalizeBanner(saved?.ui?.banner);
 }
 
+function extractUrlOriginSafe(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return '';
+  try {
+    const withScheme = /^https?:\/\//i.test(s) ? s : `https://${s}`;
+    return new URL(withScheme).origin.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+export function isSameUrlOrigin(urlA, urlB) {
+  const originA = extractUrlOriginSafe(urlA);
+  const originB = extractUrlOriginSafe(urlB);
+  return Boolean(originA && originB && originA === originB);
+}
+
 export async function savePanelConfig(env, nextConfig, options = {}) {
   const runSave = async () => {
     const current = await loadPanelConfig(env);
@@ -1312,10 +1338,19 @@ export async function savePanelConfig(env, nextConfig, options = {}) {
 
     const merged = mergeConfig(current, effectiveNext);
 
-    // Preserve stored secrets if admin sent masked placeholder
+    // Preserve stored secrets if admin sent masked placeholder — ONLY when probe origin did not change
     if (nextConfig?.probe?.apiKey === '********') {
-      merged.probe.apiKey = current.probe.apiKey;
+      const originChanged =
+        Boolean(current.probe.url) &&
+        Boolean(merged.probe.url) &&
+        !isSameUrlOrigin(current.probe.url, merged.probe.url);
+      merged.probe.apiKey = originChanged ? '' : current.probe.apiKey;
     }
+    // Sync isolated `quota:keys` KV store (keys NEVER enter `config:panel`)
+    if (nextConfig?.quota && typeof nextConfig.quota === 'object' && Array.isArray(nextConfig.quota.items)) {
+      await syncQuotaKeysFromIncoming(env, current.quota?.items || [], nextConfig.quota.items);
+    }
+    merged.quota = normalizeQuotaConfig(merged.quota);
     if (nextConfig?.updater?.githubToken === '********') {
       merged.updater.githubToken = current.updater.githubToken;
     }
@@ -1690,17 +1725,24 @@ export function sanitizePublicConfig(config, env, isAdmin = false, requestOrigin
     },
     music: publicMusic,
     shareUrl: resolveShareUrl(config, env, requestOrigin),
+    ...(sanitizeAdminPublicQuotaHint(config.quota, isAdmin)
+      ? { quota: sanitizeAdminPublicQuotaHint(config.quota, isAdmin) }
+      : {}),
     ...(publicVisitStats ? { visitStats: publicVisitStats } : {}),
   };
 }
 
 export function sanitizeAdminConfig(config, env = {}, inboxStatus = {}) {
   const cloned = structuredClone(config);
-  if (cloned.probe.apiKey) {
+  const hasStoredProbeKey = Boolean(cloned.probe.apiKey);
+  const hasEnvProbeKey = Boolean(env.PROBE_API_KEY || env.KOMARI_API_KEY);
+  if (hasStoredProbeKey || hasEnvProbeKey) {
     cloned.probe.apiKey = '********';
     cloned.probe.hasApiKey = true;
+    cloned.probe.keyFromEnv = !hasStoredProbeKey && hasEnvProbeKey;
   } else {
     cloned.probe.hasApiKey = false;
+    cloned.probe.keyFromEnv = false;
   }
   const hasStoredGhToken = Boolean(cloned.updater?.githubToken);
   const hasEnvGhToken = Boolean(env.GITHUB_UPDATE_TOKEN);
@@ -1716,6 +1758,7 @@ export function sanitizeAdminConfig(config, env = {}, inboxStatus = {}) {
   }
   cloned.pmBot.turnstileReady = Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET);
   cloned.d1Bound = Boolean(env.DB);
+  cloned.quota = normalizeQuotaConfig(config.quota);
   const wp = normalizeWallpaper(cloned.ui?.wallpaper);
   const adminFiles = wp.files.map((f) => ({
     id: f.id,

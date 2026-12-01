@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../lib/api.js';
 import { BRAND_SIGNATURE } from '../lib/brand.js';
+import QuotaSettingsCard from './QuotaSettingsCard.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import {
   LANGUAGE_OPTIONS,
@@ -39,6 +40,7 @@ import {
   addBlockedKeywordGroup,
   hasBlockedKeyword,
   removeBlockedKeywordGroup,
+  splitBlockedKeywords,
   toggleBlockedKeyword,
 } from '../lib/keywordPresets.js';
 import { confirmDialog, copyText, haptic, openExternalUrl } from '../lib/telegram.js';
@@ -799,6 +801,7 @@ export default function SettingsDrawer({
     maxMessages: 3,
     hours: 24,
     allowDomains: [],
+    notifyInChat: false,
   };
 
   const updateProbation = (patch) => {
@@ -3162,6 +3165,12 @@ export default function SettingsDrawer({
                 <Lock size={15} /> {L('+ 私密常用站', '+ Private Bookmark')}
               </button>
             </div>
+
+            <QuotaSettingsCard
+              quotaDraft={draft.quota}
+              onChange={(nextQuota) => setDraft((prev) => ({ ...prev, quota: nextQuota }))}
+              onToast={onToast}
+            />
           </div>
         )}
 
@@ -4190,8 +4199,8 @@ export default function SettingsDrawer({
                           </div>
                           <div className="row-desc wrap">
                             {L(
-                              '刚通过验证的访客，前几条消息如果带链接、@用户名、联系方式或是转发的，会先扣下等你审核，不会丢失。',
-                              'Holds early messages from newly verified visitors containing links, @mentions, contacts, or forwards for your approval.'
+                              '刚通过验证的访客，前几条消息如果带链接、@用户名、联系方式或是转发的，会默认静默扣进小程序「访客 → 待审核」，不打扰通知群也不建垃圾话题；明显群发广告或命中屏蔽词会直接静默拉黑。',
+                              'Silently holds early messages with links, @mentions, contacts, or forwards inside Mini App Review Queue without pinging your group; obvious ad blasts and blocked keywords are auto-banned.'
                             )}
                           </div>
                         </div>
@@ -4267,6 +4276,32 @@ export default function SettingsDrawer({
                               placeholder={L('例如：\ngithub.com\nexample.com', 'e.g.\ngithub.com\nexample.com')}
                             />
                           </div>
+
+                          <div
+                            className="list-row"
+                            style={{ marginTop: 8, paddingTop: 8, paddingBottom: 0, borderTop: '1px solid var(--border)' }}
+                          >
+                            <div className="row-main">
+                              <div className="row-title" style={{ fontSize: 12.5 }}>
+                                {L('同时向通知群 / 私聊推送待审核提醒', 'Also Push Review Alerts to Group / DM')}
+                              </div>
+                              <div className="row-desc wrap">
+                                {L(
+                                  '默认关闭（推荐）：避免广告文案通过通知群直接发到你眼前或提前建垃圾话题，打开小程序看角标审核即可。',
+                                  'Off by default (recommended): keeps review items quietly in Mini App without pushing spam previews or creating topics.'
+                                )}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={Boolean(prob.notifyInChat)}
+                              className={`switch ${prob.notifyInChat ? 'on' : ''}`}
+                              onClick={() => updateProbation({ notifyInChat: !prob.notifyInChat })}
+                            >
+                              <span className="switch-knob" />
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -4276,7 +4311,15 @@ export default function SettingsDrawer({
                 <div className="field" style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
                   <div className="kw-field-head">
                     <label className="field-label" style={{ marginBottom: 0 }}>
-                      {L('广告屏蔽关键词（自动去零宽/全角/同形字混淆）', 'Blocked Spam Keywords (auto de-obfuscation)')}
+                      {L('广告屏蔽关键词（自动去零宽/全角/同形字/隔字混淆）', 'Blocked Spam Keywords (auto de-obfuscation)')}
+                      {(() => {
+                        const kwCount = splitBlockedKeywords(draft.pmBot.blockedKeywords || '').length;
+                        return kwCount > 0 ? (
+                          <span style={{ marginLeft: 6, color: 'var(--accent)', fontWeight: 600 }}>
+                            {L(`· 已解析 ${kwCount} 个词`, `· ${kwCount} active`)}
+                          </span>
+                        ) : null;
+                      })()}
                     </label>
                     {Boolean((draft.pmBot.blockedKeywords || '').trim()) && (
                       <button
@@ -4390,8 +4433,8 @@ export default function SettingsDrawer({
                   />
                   <div className="row-desc wrap" style={{ marginTop: 6 }}>
                     {L(
-                      '命中的消息会被直接丢弃，你和对方都不会收到提示。建议只添加广告特有的短语；熟人可设为永久信任，不受关键词限制。',
-                      'Matched messages are silently dropped with no notice. Only add ad-specific phrases; Trusted visitors bypass keyword filtering.'
+                      '务必用英文/中文逗号或换行分隔（不要只用空格分隔多个词）。命中的消息会被静默丢弃，未验证或观察期内的新访客命中时直接自动拉黑并记入「已拦截明细」；熟人可设为永久信任不受限制。',
+                      'Separate keywords with commas or newlines (not spaces alone). Matched messages are silently dropped; unverified or probation visitors are auto-banned and logged in Blocked Logs. Trusted visitors bypass filtering.'
                     )}
                   </div>
                 </div>
