@@ -9,9 +9,19 @@ import {
   assessIncomingRisk,
   assessProbationRisk,
   checkCasBlacklist,
+  claimSpamHoldForRelease,
+  evaluateSpamEvidence,
   formatProbationReasons,
+  getSpamHoldById,
   recordBlockedSpam,
+  recordSpamHold,
+  updateSpamHoldStatus,
 } from './antispam.js';
+import {
+  recordLearningSample,
+  removeLearningSample,
+  scoreMessageWithLocalModel,
+} from './spamLearner.js';
 import { isUserAdmin, parseAdminIds } from './auth.js';
 import { getLeaderboard, getMemberTicket, performCheckin } from './checkin.js';
 import {
@@ -1142,6 +1152,331 @@ async function sendPendingReviewNotice(env, requestOrigin, tgUser, preview, reas
 }
 
 /**
+ * Best-effort automatic ham collection when the owner replies to a visitor (D1-only, capped per UID).
+ * Gives the local online learner real human conversation samples without requiring manual labeling.
+ */
+async function learnHamFromRepliedVisitor(env, targetUid, config = null) {
+  if (!env?.DB || !targetUid) return;
+  const uid = String(targetUid).trim();
+  if (!/^\d+$/.test(uid)) return;
+  const cfg = config || (await loadPanelConfig(env).catch(() => null));
+  if (cfg?.pmBot?.smartFilter?.aiLearning === false) return;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT text FROM messages
+       WHERE uid = ? AND sender = 'visitor' AND length(text) >= 4
+       ORDER BY created_at DESC LIMIT 1`
+    )
+      .bind(uid)
+      .first();
+    const text = String(row?.text || '').trim();
+    if (!text) return;
+    const risk = assessIncomingRisk({ text }, cfg?.pmBot || {});
+    if (risk.isBlockedKeyword || risk.isObviousSpamAd || risk.isPromoSpam) return;
+    await recordLearningSample(env, {
+      uid,
+      text,
+      label: 0,
+      source: 'owner_replied',
+      pmBotConfig: cfg?.pmBot || {},
+    });
+  } catch {
+    // Non-blocking best-effort learning
+  }
+}
+
+/**
+ * Evaluates smart anti-spam silent interception for strangers (`admin_msg_count === 0 && !isTrusted`):
+ *  1. `first_link`: first message containing any non-whitelisted URL (including dot-substituted URLs)
+ *  2. `promo_spam`: multi-family commercial promo/sales signals
+ *  3. `ai_spam`: D1 local online Logistic model (only when cold-start met, p >= 0.92, AND corroborated)
+ *
+ * Completely silent (zero sender reply, zero notification group ping, zero topic created, NEVER auto-bans).
+ * Persisted as a 30-day recoverable hold surfaced directly inside Mini App 「拦截记录」.
+ */
+async function checkAndApplySmartHold(env, msg, config, { risk = null, rec = null, isTrusted = false } = {}) {
+  if (!msg?.from?.id || msg.from.is_bot || isTrusted) return null;
+  const sf = config?.pmBot?.smartFilter || {};
+  if (sf.enabled === false && sf.blockFirstLink === false) return null;
+
+  const isStranger = Number(rec?.admin_msg_count || 0) === 0;
+  if (!isStranger) return null;
+
+  const isFirstMessage = Number(rec?.visitor_msg_count || rec?.msg_count || 0) === 0;
+  const ev = risk?.evidence || evaluateSpamEvidence(msg, config?.pmBot || {});
+  const fullText = ev.surfaces?.combinedText || String(msg.text || msg.caption || '');
+  const preview = buildReviewPreview(msg);
+
+  let aiRes = { prob: null, shouldHold: false };
+  if (env?.DB && sf.aiLearning !== false) {
+    aiRes = await scoreMessageWithLocalModel(env, msg, ev, {
+      isFirstMessage,
+      pmBotConfig: config?.pmBot || {},
+    }).catch(() => ({ prob: null, shouldHold: false }));
+  }
+
+  let holdReason = '';
+  let holdDetail = '';
+  let holdSignals = ev.families || [];
+
+  if (sf.blockFirstLink !== false && isFirstMessage && ev.hasUnallowedLink) {
+    holdReason = 'first_link';
+    const primary = ev.urlScan?.primaryUnallowedUrl;
+    const domLabel = primary?.registeredDomain || primary?.host || '外链';
+    const riskTag = primary?.reasons?.[0] && primary.reasons[0] !== '外部链接' ? ` · ${primary.reasons[0]}` : '';
+    holdDetail = `${domLabel}${riskTag}`;
+  } else if (sf.enabled !== false && ev.isPromoSpam) {
+    holdReason = 'promo_spam';
+    holdDetail = ev.promoSignal || '多族推销特征';
+  } else if (sf.enabled !== false && sf.aiLearning !== false && aiRes.shouldHold) {
+    holdReason = 'ai_spam';
+    const pct = Math.round((aiRes.prob || 0) * 100);
+    holdDetail = `AI ${pct}%${ev.corroborationLabel ? ` · ${ev.corroborationLabel}` : ''}`;
+    holdSignals = [...holdSignals, 'ai_model'];
+  }
+
+  if (!holdReason) return null;
+
+  // Persist hold best-effort; even if storage fails transiently, still return `{ held: true }`
+  // so intercepted spam is NEVER forwarded through to the owner.
+  const held = await recordSpamHold(env, config, {
+    user: msg.from,
+    chatId: msg.chat?.id ?? msg.from.id,
+    pmMessageId: msg.message_id || 0,
+    reason: holdReason,
+    detail: holdDetail,
+    fullText,
+    preview,
+    aiScore: aiRes.prob,
+    signals: holdSignals,
+  }).catch(() => null);
+  return { held: true, reason: holdReason, hold: held };
+}
+
+/**
+ * Resolves a silently intercepted hold from Mini App 「拦截记录」:
+ *  - `release` / `release_trust`: atomically claims hold (`held -> releasing`), replays original message
+ *    to owner (with text fallback + profile count update), rolls back to `held` if delivery fails,
+ *    unbans & clears probation, optionally permanently trusts visitor, and teaches local model `ham`.
+ *  - `ban`: bans UID (propagating real errors) and teaches local model `spam`.
+ *  - `undo`: removes learned sample & refits model cleanly; unbans if reverting a ban.
+ */
+export async function resolveSpamHold(env, requestOrigin, holdId, action, options = {}) {
+  const cleanId = String(holdId || '').trim();
+  if (!cleanId) throw new Error('缺少拦截记录 ID');
+  if (!['release', 'release_trust', 'ban', 'undo'].includes(action)) {
+    throw new Error('无效的操作类型');
+  }
+
+  const hold = await getSpamHoldById(env, cleanId);
+  if (!hold) throw new Error('未找到该拦截记录');
+
+  const uid = String(hold.uid || '').trim();
+  const cfg = options.config || (await loadPanelConfig(env).catch(() => null));
+  const aiLearningEnabled = cfg?.pmBot?.smartFilter?.aiLearning !== false;
+  const learn = options.learn !== false && aiLearningEnabled;
+
+  if (action === 'undo') {
+    let modelStats = null;
+    if (env?.DB) {
+      const removed = await removeLearningSample(env, { holdId: hold.id });
+      modelStats = removed?.stats || null;
+    }
+    let nextStatus = hold.status === 'released' ? 'released' : 'held';
+    if (hold.status === 'banned' && /^\d+$/.test(uid)) {
+      await applyVisitorAction(env, uid, 'unban');
+      nextStatus = 'held';
+    }
+    await updateSpamHoldStatus(env, hold.id, { status: nextStatus, learnedLabel: '' });
+    return {
+      ok: true,
+      action: 'undo',
+      status: nextStatus,
+      learnedLabel: '',
+      banned: false,
+      modelStats,
+    };
+  }
+
+  if (action === 'ban') {
+    if (/^\d+$/.test(uid)) {
+      await applyVisitorAction(env, uid, 'ban');
+    }
+    const wantLearn = learn && Boolean(env?.DB) && Boolean(hold.fullText);
+    let learnRes = null;
+    if (wantLearn) {
+      learnRes = await recordLearningSample(env, {
+        uid,
+        text: hold.fullText,
+        label: 1,
+        source: 'manual_ban',
+        holdId: hold.id,
+        previousReason: hold.reason,
+        pmBotConfig: cfg?.pmBot || {},
+      });
+    }
+    const learnedLabel = learnRes?.learned ? 'spam' : '';
+    await updateSpamHoldStatus(env, hold.id, { status: 'banned', learnedLabel });
+    return {
+      ok: true,
+      action: 'ban',
+      status: 'banned',
+      learnedLabel,
+      banned: true,
+      learned: Boolean(learnRes?.learned),
+      modelStats: learnRes?.stats || null,
+    };
+  }
+
+  // `release` or `release_trust`
+  if (hold.status === 'released' || hold.status === 'releasing') {
+    return {
+      ok: true,
+      action,
+      alreadyReleased: true,
+      delivered: false,
+      status: hold.status,
+      learnedLabel: hold.learnedLabel || '',
+      banned: false,
+      trusted: action === 'release_trust',
+      learned: false,
+      modelStats: null,
+    };
+  }
+
+  // Atomic CAS claim prevents concurrent double-taps from double-delivering the same message
+  const claimed = await claimSpamHoldForRelease(env, hold.id);
+  if (!claimed) {
+    return {
+      ok: true,
+      action,
+      alreadyReleased: true,
+      delivered: false,
+      status: 'released',
+      learnedLabel: hold.learnedLabel || '',
+      banned: false,
+      trusted: false,
+      learned: false,
+      modelStats: null,
+    };
+  }
+
+  let delivered = false;
+  if (/^\d+$/.test(uid)) {
+    const rec = await getStore(env).getVisitor(uid).catch(() => null);
+    const fromUser = {
+      id: Number(uid),
+      first_name: hold.name || rec?.first_name || '',
+      last_name: rec?.last_name || '',
+      username: hold.username || rec?.username || '',
+      language_code: rec?.language_code || '',
+    };
+    const syntheticMsg = {
+      from: fromUser,
+      chat: { id: Number(hold.chatId || uid) },
+      message_id: Number(hold.pmMessageId || 0),
+      text: hold.fullText || hold.preview || '',
+    };
+
+    if (syntheticMsg.message_id > 0) {
+      const res = await deliverVisitorMessage(env, requestOrigin, syntheticMsg, {
+        forwardToTopic: forwardMessageToTopic,
+      }).catch(() => ({ delivered: false }));
+      delivered = Boolean(res?.delivered);
+    }
+
+    // Fallback: if Telegram original message expired or was deleted, deliver full text cleanly into owner inbox
+    // and increment visitor_msg_count so the next message won't loop back into `first_link`.
+    if (!delivered && hold.fullText) {
+      const supergroupId = await resolveSupergroupId(env);
+      const mode = await resolveInboxMode(env, supergroupId);
+      const fallbackText = `📩 <b>已从拦截记录放行消息</b>\n访客：${escapeHtml(formatDisplayName({ ...fromUser, userId: uid }))} (<code>${escapeHtml(uid)}</code>)\n\n${escapeHtml(hold.fullText)}`;
+      if (mode === 'topic' && supergroupId) {
+        const { threadId } = await ensureVisitorTopic(env, requestOrigin, fromUser, hold.preview || '').catch(() => ({}));
+        if (threadId) {
+          const sent = await tgCall(env, 'sendMessage', {
+            chat_id: supergroupId,
+            message_thread_id: threadId,
+            text: fallbackText,
+            parse_mode: 'HTML',
+            link_preview_options: { is_disabled: true },
+          }).catch(() => null);
+          if (sent?.ok) {
+            delivered = true;
+            await upsertVisitorProfile(env, fromUser, {
+              incrementMsg: true,
+              lastPreview: hold.preview || hold.fullText.slice(0, 100),
+              threadId,
+            }).catch(() => {});
+          }
+        }
+      } else if (mode === 'dm') {
+        const ownerId = getOwnerChatId(env);
+        if (ownerId) {
+          const sent = await tgCall(env, 'sendMessage', {
+            chat_id: Number(ownerId),
+            text: fallbackText,
+            parse_mode: 'HTML',
+            link_preview_options: { is_disabled: true },
+          }).catch(() => null);
+          if (sent?.result?.message_id) {
+            await saveDmMessageMap(env, sent.result.message_id, uid).catch(() => {});
+            delivered = true;
+            await upsertVisitorProfile(env, fromUser, {
+              incrementMsg: true,
+              lastPreview: hold.preview || hold.fullText.slice(0, 100),
+            }).catch(() => {});
+          }
+        }
+      }
+    }
+  }
+
+  if (!delivered) {
+    // Roll back claim so the owner can retry after fixing inbox/bot settings
+    await updateSpamHoldStatus(env, hold.id, { status: 'held', learnedLabel: hold.learnedLabel || '' }).catch(() => {});
+    throw new Error('消息补发失败（可能尚未绑定通知群或机器人未启动），记录已保留可稍后重试');
+  }
+
+  if (/^\d+$/.test(uid) && env?.TOPIC_MAP) {
+    await env.TOPIC_MAP.delete(`banned:${uid}`).catch(() => {});
+    await env.TOPIC_MAP.delete(`probation:${uid}`).catch(() => {});
+    if (action === 'release_trust') {
+      await env.TOPIC_MAP.put(`verified:${uid}`, 'trusted').catch(() => {});
+    }
+    await invalidateVisitorSummaryCache(env).catch(() => {});
+  }
+
+  let learnRes = null;
+  if (learn && env?.DB && hold.fullText) {
+    learnRes = await recordLearningSample(env, {
+      uid,
+      text: hold.fullText,
+      label: 0,
+      source: 'manual_release',
+      holdId: hold.id,
+      previousReason: hold.reason,
+      pmBotConfig: cfg?.pmBot || {},
+    });
+  }
+  const learnedLabel = learnRes?.learned ? 'ham' : '';
+  await updateSpamHoldStatus(env, hold.id, { status: 'released', learnedLabel });
+
+  return {
+    ok: true,
+    action,
+    alreadyReleased: false,
+    delivered: true,
+    status: 'released',
+    learnedLabel,
+    banned: false,
+    trusted: action === 'release_trust',
+    learned: Boolean(learnRes?.learned),
+    modelStats: learnRes?.stats || null,
+  };
+}
+
+/**
  * Checks whether an incoming verified visitor message falls inside active probation.
  * Returns `true` when the message is held for admin review (caller MUST NOT forward).
  */
@@ -1235,6 +1570,15 @@ export async function reviewPendingVisitor(env, requestOrigin, targetUid, action
       username: rec?.username || '',
       preview: latestPending?.preview || '',
     });
+    if (env?.DB && cfg?.pmBot?.smartFilter?.aiLearning !== false && latestPending?.preview) {
+      await recordLearningSample(env, {
+        uid,
+        text: latestPending.preview,
+        label: 1,
+        source: 'manual_ban',
+        pmBotConfig: cfg?.pmBot || {},
+      }).catch(() => {});
+    }
     return { ok: true, alreadyHandled: false, action: 'ban', deliveredCount: 0, visitor };
   }
 
@@ -1262,6 +1606,16 @@ export async function reviewPendingVisitor(env, requestOrigin, targetUid, action
     if (delivered?.delivered) deliveredCount += 1;
   }
 
+  if (env?.DB && cfg?.pmBot?.smartFilter?.aiLearning !== false && pending[0]?.preview) {
+    await recordLearningSample(env, {
+      uid,
+      text: pending[0].preview,
+      label: 0,
+      source: 'manual_release',
+      pmBotConfig: cfg?.pmBot || {},
+    }).catch(() => {});
+  }
+
   const visitor = await getVisitorDetail(env, uid);
   return { ok: true, alreadyHandled: false, action: 'approve', deliveredCount, visitor };
 }
@@ -1274,6 +1628,7 @@ async function flushPendingMessages(env, requestOrigin, state, config = null) {
     !uid ||
     (await isUserAdmin(env, uid, tgCall)) ||
     (await env.TOPIC_MAP?.get(`verified:${uid}`)) === 'trusted';
+  const rec = uid ? await getStore(env).getVisitor(uid).catch(() => null) : null;
   for (const item of pending) {
     const replayedMsg = {
       from: state.user,
@@ -1289,7 +1644,8 @@ async function flushPendingMessages(env, requestOrigin, state, config = null) {
     };
     if (!skipProbation) {
       const replayRisk = assessIncomingRisk(replayedMsg, cfg.pmBot);
-      if (replayRisk.isBlockedKeyword || replayRisk.isObviousSpamAd) {
+      const isEstablished = Number(rec?.admin_msg_count || 0) > 0;
+      if (replayRisk.isBlockedKeyword || (replayRisk.isObviousSpamAd && !isEstablished)) {
         if (uid && env?.TOPIC_MAP) {
           await env.TOPIC_MAP.put(`banned:${uid}`, '1').catch(() => {});
         }
@@ -1301,6 +1657,12 @@ async function flushPendingMessages(env, requestOrigin, state, config = null) {
         }).catch(() => {});
         return;
       }
+      const smartHeld = await checkAndApplySmartHold(env, replayedMsg, cfg, {
+        risk: replayRisk,
+        rec,
+        isTrusted: false,
+      }).catch(() => null);
+      if (smartHeld?.held) continue;
       const held = await checkAndApplyProbation(env, requestOrigin, replayedMsg, cfg).catch(() => false);
       if (held) continue;
     }
@@ -2042,6 +2404,7 @@ async function handleOwnerDmReply(env, requestOrigin, msg, config, parsed) {
       incrementCount: true,
       preview: previewTextOfMessage(msg),
     }).catch(() => {});
+    await learnHamFromRepliedVisitor(env, targetUid, config);
   } catch (err) {
     await tgCall(env, 'sendMessage', {
       chat_id: msg.chat.id,
@@ -2166,6 +2529,7 @@ async function handleAdminSupergroupMessage(env, requestOrigin, msg, config) {
       incrementCount: true,
       preview: previewTextOfMessage(msg),
     }).catch(() => {});
+    await learnHamFromRepliedVisitor(env, targetUid, config);
   } catch (err) {
     await tgCall(env, 'sendMessage', {
       chat_id: msg.chat.id,
@@ -2939,17 +3303,26 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
 
     if (!isAdmin && !isBanned && verified !== 'trusted') {
       const risk = assessIncomingRisk(edited, config.pmBot);
-      if (risk.isBlockedKeyword || risk.isObviousSpamAd || risk.hasLink || risk.reasons.includes('zero_width_obfuscation')) {
-        if (risk.isObviousSpamAd) {
+      const editRec = await getStore(env).getVisitor(uid).catch(() => null);
+      const isEstablished = Number(editRec?.admin_msg_count || 0) > 0;
+      const shouldBanAdBlast = risk.isObviousSpamAd && !isEstablished;
+      if (
+        risk.isBlockedKeyword ||
+        shouldBanAdBlast ||
+        risk.hasUnallowedLink ||
+        risk.reasons.includes('zero_width_obfuscation') ||
+        risk.reasons.includes('emoji_split_obfuscation')
+      ) {
+        if (shouldBanAdBlast) {
           await env.TOPIC_MAP.put(`banned:${uid}`, '1').catch(() => {});
         }
         await recordBlockedSpam(env, config, {
-          reason: risk.isObviousSpamAd ? 'ad_blast' : 'edit_guard',
+          reason: shouldBanAdBlast ? 'ad_blast' : 'edit_guard',
           user: edited.from,
-          detail: risk.matchedKeyword || risk.adBlastSignal || (risk.hasLink ? 'link' : 'obfuscation'),
+          detail: risk.matchedKeyword || risk.adBlastSignal || (risk.hasUnallowedLink ? 'link' : 'obfuscation'),
           preview: edited.text || edited.caption || '',
         });
-        if (risk.isObviousSpamAd) return;
+        if (shouldBanAdBlast) return;
         const activeGroupId = await resolveSupergroupId(env);
         const detail = await getVisitorDetail(env, uid, activeGroupId);
         if (detail?.thread_id && activeGroupId) {
@@ -3563,25 +3936,38 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
     const risk = !isAdmin && !isTrusted ? assessIncomingRisk(msg, config.pmBot) : null;
     if (risk?.isBlockedKeyword || risk?.isObviousSpamAd) {
       const isAdBlast = !risk.isBlockedKeyword && risk.isObviousSpamAd;
-      const shouldAutoBan =
-        isAdBlast || !verified || Boolean(await env.TOPIC_MAP.get(`probation:${uid}`).catch(() => null));
-      const kwMuted = shouldAutoBan ? false : Boolean(await env.TOPIC_MAP.get(`kw_spam_cool:${uid}`));
-      if (shouldAutoBan) {
-        await env.TOPIC_MAP.put(`banned:${uid}`, '1').catch(() => {});
-      }
-      if (!kwMuted) {
-        if (!shouldAutoBan) {
-          const cooldownMins = Math.max(1, Number(config.pmBot.cooldownMinutes || 10));
-          await env.TOPIC_MAP.put(`kw_spam_cool:${uid}`, '1', { expirationTtl: cooldownMins * 60 }).catch(() => {});
+      let isEstablished = false;
+      if (isAdBlast) {
+        try {
+          const preRec = await getStore(env).getVisitor(uid);
+          isEstablished = Number(preRec?.admin_msg_count || 0) > 0;
+        } catch {
+          // Fail-safe on transient storage read error: never permanently auto-ban when visitor history can't be checked
+          isEstablished = true;
         }
-        await recordBlockedSpam(env, config, {
-          reason: isAdBlast ? 'ad_blast' : 'keyword',
-          user: msg.from,
-          detail: risk.matchedKeyword || risk.adBlastSignal || '',
-          preview: msg.text || msg.caption || '',
-        });
       }
-      return;
+      // Never auto-ban established visitors (`admin_msg_count > 0`) on heuristic ad_blast
+      if (!isAdBlast || !isEstablished) {
+        const shouldAutoBan =
+          isAdBlast || !verified || Boolean(await env.TOPIC_MAP.get(`probation:${uid}`).catch(() => null));
+        const kwMuted = shouldAutoBan ? false : Boolean(await env.TOPIC_MAP.get(`kw_spam_cool:${uid}`));
+        if (shouldAutoBan) {
+          await env.TOPIC_MAP.put(`banned:${uid}`, '1').catch(() => {});
+        }
+        if (!kwMuted) {
+          if (!shouldAutoBan) {
+            const cooldownMins = Math.max(1, Number(config.pmBot.cooldownMinutes || 10));
+            await env.TOPIC_MAP.put(`kw_spam_cool:${uid}`, '1', { expirationTtl: cooldownMins * 60 }).catch(() => {});
+          }
+          await recordBlockedSpam(env, config, {
+            reason: isAdBlast ? 'ad_blast' : 'keyword',
+            user: msg.from,
+            detail: risk.matchedKeyword || risk.adBlastSignal || '',
+            preview: msg.text || msg.caption || '',
+          });
+        }
+        return;
+      }
     }
 
     const allowed = await checkRateLimit(env, `rl:msg:${uid}`, 40, 60);
@@ -3639,6 +4025,8 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
     }
 
     if (!isAdmin && !isTrusted) {
+      const smartHeld = await checkAndApplySmartHold(env, msg, config, { risk, rec, isTrusted }).catch(() => null);
+      if (smartHeld?.held) return;
       const held = await checkAndApplyProbation(env, requestOrigin, msg, config);
       if (held) return;
     }
@@ -4080,10 +4468,21 @@ export async function sendAdminDirectVisitorReply(env, requestOrigin, targetUid,
     }
   };
   if (supergroupId) {
+    const bgTask = async () => {
+      await mirrorToTopic().catch(() => {});
+      if (env?.DB) await learnHamFromRepliedVisitor(env, uid).catch(() => {});
+    };
     if (typeof options.waitUntil === 'function') {
-      options.waitUntil(mirrorToTopic().catch(() => {}));
+      options.waitUntil(bgTask());
     } else {
-      await mirrorToTopic();
+      await bgTask();
+    }
+  } else if (env?.DB) {
+    const learnTask = learnHamFromRepliedVisitor(env, uid).catch(() => {});
+    if (typeof options.waitUntil === 'function') {
+      options.waitUntil(learnTask);
+    } else {
+      await learnTask;
     }
   }
 

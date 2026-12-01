@@ -441,6 +441,8 @@ export default function SettingsDrawer({
   const [alertNodes, setAlertNodes] = useState([]);
   const [loadingAlertNodes, setLoadingAlertNodes] = useState(false);
   const [sendingAlertTest, setSendingAlertTest] = useState(false);
+  const [spamModelStats, setSpamModelStats] = useState(null);
+  const [spamModelBusy, setSpamModelBusy] = useState(false);
 
   // Version check (Scheme A) & optional Fork 1-click sync (Scheme B)
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -816,6 +818,76 @@ export default function SettingsDrawer({
         },
       },
     }));
+  };
+
+  const defaultSmartFilter = {
+    enabled: true,
+    blockFirstLink: true,
+    aiLearning: true,
+  };
+
+  const updateSmartFilter = (patch) => {
+    setDraft((prev) => ({
+      ...prev,
+      pmBot: {
+        ...prev.pmBot,
+        smartFilter: {
+          ...defaultSmartFilter,
+          ...(prev.pmBot?.smartFilter || {}),
+          ...patch,
+        },
+      },
+    }));
+  };
+
+  useEffect(() => {
+    if (section !== 'modes') return undefined;
+    let cancelled = false;
+    apiRequest('/api/admin/spam-model')
+      .then((res) => {
+        if (!cancelled && res?.stats) setSpamModelStats(res.stats);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [section]);
+
+  const handleResetSpamModel = async () => {
+    if (spamModelBusy) return;
+    const ok = await confirmDialog(
+      L(
+        '确认清空本地 AI 自学习样本与权重？重置后不会影响屏蔽词与首条链接拦截规则。',
+        'Reset local AI spam samples and weights? Blocked keywords and first-message link rules are unaffected.'
+      )
+    );
+    if (!ok) return;
+    try {
+      setSpamModelBusy(true);
+      const res = await apiRequest('/api/admin/spam-model/reset', { method: 'POST', body: {} });
+      if (res?.stats) setSpamModelStats(res.stats);
+      haptic('success');
+      onToast(L('已重置本地 AI 学习模型', 'Local AI model reset'));
+    } catch (err) {
+      onToast(err?.message || L('重置失败', 'Reset failed'));
+    } finally {
+      setSpamModelBusy(false);
+    }
+  };
+
+  const handleResumeSpamModel = async () => {
+    if (spamModelBusy) return;
+    try {
+      setSpamModelBusy(true);
+      const res = await apiRequest('/api/admin/spam-model/resume', { method: 'POST', body: {} });
+      if (res?.stats) setSpamModelStats(res.stats);
+      haptic('success');
+      onToast(L('已恢复本地 AI 自动收件', 'Local AI auto-hold resumed'));
+    } catch (err) {
+      onToast(err?.message || L('操作失败', 'Action failed'));
+    } finally {
+      setSpamModelBusy(false);
+    }
   };
 
   const defaultProbeAlerts = {
@@ -4183,6 +4255,156 @@ export default function SettingsDrawer({
                     ))}
                   </div>
                 )}
+
+                {(() => {
+                  const sf = {
+                    ...defaultSmartFilter,
+                    ...(draft.pmBot.smartFilter || {}),
+                  };
+                  return (
+                    <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+                      <div className="list-row" style={{ paddingTop: 0 }}>
+                        <div className="row-main">
+                          <div className="row-title" style={{ fontSize: 13 }}>
+                            🔗 {L('首条消息含外链直接静默拦截', 'Silent Hold 1st-Message External Links')}
+                          </div>
+                          <div className="row-desc wrap">
+                            {L(
+                              '陌生人（你从未回复且未信任）发的第一条消息带非白名单链接或变形域名（如 evil[.]top），直接静默收入「拦截记录」，不进通知群也不拉黑，误拦随时一键补发。',
+                              'Strangers sending a non-allowlisted or obfuscated link on their very first message are silently held in Blocked Logs without pinging your group; recoverable in 1 tap.'
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={sf.blockFirstLink !== false}
+                          className={`switch ${sf.blockFirstLink !== false ? 'on' : ''}`}
+                          onClick={() => updateSmartFilter({ blockFirstLink: sf.blockFirstLink === false })}
+                        >
+                          <span className="switch-knob" />
+                        </button>
+                      </div>
+
+                      <div className="list-row">
+                        <div className="row-main">
+                          <div className="row-title" style={{ fontSize: 13 }}>
+                            🧠 {L('多族推销拦截与本地 AI 自学习', 'Smart Promo Shield & Local AI Learning')}
+                          </div>
+                          <div className="row-desc wrap">
+                            {L(
+                              '自动还原繁简/花体/表情隔断，将推销广告静默收入「拦截记录」；开启本地自学习后（需 D1，0 费用、数据不出库），达标后自动收件高置信推销，绝不擅自拉黑。',
+                              'Normalizes Traditional/homoglyph/emoji-split spam into silent holds; with D1 local online learning ($0, private), high-confidence promos are held automatically (never auto-banned).'
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={sf.enabled !== false}
+                          className={`switch ${sf.enabled !== false ? 'on' : ''}`}
+                          onClick={() => updateSmartFilter({ enabled: sf.enabled === false })}
+                        >
+                          <span className="switch-knob" />
+                        </button>
+                      </div>
+
+                      {sf.enabled !== false && (
+                        <div
+                          style={{
+                            background: 'var(--bg-subtle)',
+                            borderRadius: 14,
+                            padding: 10,
+                            marginTop: 6,
+                          }}
+                        >
+                          <div className="list-row" style={{ paddingTop: 0, paddingBottom: 6 }}>
+                            <div className="row-main">
+                              <div className="row-title" style={{ fontSize: 12.5 }}>
+                                {L('启用本地在线自学习（仅 D1）', 'Enable Local Online Self-Learning (D1)')}
+                              </div>
+                              <div className="row-desc wrap">
+                                {L(
+                                  '在「拦截记录」点「广告·拉黑」「误拦·放行」及日常回复熟客时自动增量学习；连续误拦 3 次自动熔断暂停。',
+                                  'Learns incrementally from Ban/Release taps and normal replies; auto-pauses after 3 consecutive AI false positives.'
+                                )}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={sf.aiLearning !== false}
+                              className={`switch ${sf.aiLearning !== false ? 'on' : ''}`}
+                              onClick={() => updateSmartFilter({ aiLearning: sf.aiLearning === false })}
+                            >
+                              <span className="switch-knob" />
+                            </button>
+                          </div>
+
+                          {spamModelStats && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 8,
+                                flexWrap: 'wrap',
+                                paddingTop: 8,
+                                borderTop: '1px solid var(--border)',
+                                fontSize: 11.5,
+                                color: 'var(--text-muted)',
+                              }}
+                            >
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                                  {!spamModelStats.d1Bound
+                                    ? L('当前为纯 KV 模式（绑定 D1 后自动开启自学习）', 'KV-only mode (bind D1 to activate local learning)')
+                                    : spamModelStats.pausedByBreaker
+                                      ? L('⚠️ 已触发误拦熔断暂停（仅影子打分）', '⚠️ Paused by false-positive circuit breaker')
+                                      : spamModelStats.active
+                                        ? L('✅ 本地 AI 模型已生效', '✅ Local AI Model Active')
+                                        : L('⏳ 样本积累中（达标前仅影子打分）', '⏳ Warming up (shadow scoring only)')}
+                                </span>
+                                {spamModelStats.d1Bound && (
+                                  <span>
+                                    {L(
+                                      `广告 ${spamModelStats.spamCount}/${spamModelStats.minSpam}（${spamModelStats.spamUids}/${spamModelStats.minUids} 人）· 正常 ${spamModelStats.hamCount}/${spamModelStats.minHam}（${spamModelStats.hamUids}/${spamModelStats.minUids} 人）`,
+                                      `Spam ${spamModelStats.spamCount}/${spamModelStats.minSpam} (${spamModelStats.spamUids}/${spamModelStats.minUids} users) · Normal ${spamModelStats.hamCount}/${spamModelStats.minHam} (${spamModelStats.hamUids}/${spamModelStats.minUids} users)`
+                                    )}
+                                  </span>
+                                )}
+                              </div>
+                              {spamModelStats.d1Bound && (
+                                <div style={{ display: 'flex', gap: 6 }}>
+                                  {spamModelStats.pausedByBreaker && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-soft btn-sm"
+                                      disabled={spamModelBusy}
+                                      onClick={handleResumeSpamModel}
+                                    >
+                                      {L('恢复启用', 'Resume')}
+                                    </button>
+                                  )}
+                                  {(spamModelStats.spamCount > 0 || spamModelStats.hamCount > 0) && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-soft btn-sm"
+                                      disabled={spamModelBusy}
+                                      onClick={handleResetSpamModel}
+                                    >
+                                      {L('重置学习', 'Reset')}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {(() => {
                   const prob = {

@@ -16,11 +16,13 @@ import {
   ensureWebhookReactionSubscription,
   initiateChatFromMiniApp,
   resolveBotUsername,
+  resolveSpamHold,
   reviewPendingVisitor,
   sendAdminDirectVisitorReply,
   sendMusicTrackToUser,
   syncTelegramBotSurface,
 } from './bot.js';
+import { getSpamModelStats, resetSpamModel, resumeSpamModelBreaker } from './spamLearner.js';
 import { getLeaderboard, getMemberTicket, performCheckin } from './checkin.js';
 import {
   BADGE_CATALOG,
@@ -592,9 +594,12 @@ export async function handleApiRequest(request, env, url, ctx = null) {
       });
     }
 
-    // GET /api/admin/blocked-logs — per-owner recent 20 intercepted spam events & unique blocked user count
+    // GET /api/admin/blocked-logs — recent intercepted events (D1 spam_holds + blocked_logs) & local AI stats
     if (path === '/api/admin/blocked-logs' && method === 'GET') {
-      const overview = await getBlockedSpamOverview(env, config, new Date(), { limit: 20 });
+      const [overview, modelStats] = await Promise.all([
+        getBlockedSpamOverview(env, config, new Date(), { limit: env.DB ? 50 : 20 }),
+        getSpamModelStats(env),
+      ]);
       const uniqueUids = Array.from(
         new Set((overview.logs || []).map((l) => l.uid).filter((u) => /^\d+$/.test(u)))
       );
@@ -634,7 +639,51 @@ export async function handleApiRequest(request, env, url, ctx = null) {
         uniqueUsers: overview.uniqueUsers,
         uniqueUsersCapped: Boolean(overview.uniqueUsersCapped),
         logs: enrichedLogs,
+        modelStats,
       });
+    }
+
+    // POST /api/admin/blocked-logs/:id/resolve — release (and optionally learn ham/trust), ban+learn spam, or undo
+    const resolveHoldMatch = path.match(/^\/api\/admin\/blocked-logs\/([^/]+)\/resolve$/);
+    if (resolveHoldMatch && method === 'POST') {
+      let holdId = '';
+      try {
+        holdId = decodeURIComponent(resolveHoldMatch[1]);
+      } catch {
+        return json({ ok: false, error: '无效的拦截记录 ID 编码' }, 400);
+      }
+      const body = await readJsonBody(request);
+      const action = String(body?.action || '').trim();
+      if (!['release', 'release_trust', 'ban', 'undo'].includes(action)) {
+        return json({ ok: false, error: '无效的处理动作（仅支持 release / release_trust / ban / undo）' }, 400);
+      }
+      try {
+        const result = await resolveSpamHold(env, url.origin, holdId, action, {
+          learn: body?.learn !== false,
+          config,
+        });
+        return json(result);
+      } catch (err) {
+        return json({ ok: false, error: err?.message || '处理拦截记录失败' }, 400);
+      }
+    }
+
+    // GET /api/admin/spam-model — local online anti-spam model stats
+    if (path === '/api/admin/spam-model' && method === 'GET') {
+      const stats = await getSpamModelStats(env);
+      return json({ ok: true, stats });
+    }
+
+    // POST /api/admin/spam-model/reset — wipe learned samples & weights
+    if (path === '/api/admin/spam-model/reset' && method === 'POST') {
+      const res = await resetSpamModel(env);
+      return json(res, res.ok ? 200 : 400);
+    }
+
+    // POST /api/admin/spam-model/resume — resume after false-positive circuit breaker pause
+    if (path === '/api/admin/spam-model/resume' && method === 'POST') {
+      const res = await resumeSpamModelBreaker(env);
+      return json(res, res.ok ? 200 : 400);
     }
 
     // POST /api/admin/visitors/mark-all-read — batch clear all awaitingReply markers

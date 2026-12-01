@@ -3381,6 +3381,7 @@ describe('Bot DM direct push inbox (dm-inbox)', () => {
   it('pushes visitor card on demand (10min / visitor switch), copies message verbatim, and records dmmap & archive', async () => {
     const kv = createMemoryKV();
     const env = makeEnv({ TOPIC_MAP: kv, BOT_TOKEN: '123:DM_PUSH', ADMIN_IDS: '10001,10002' });
+    await savePanelConfig(env, { pmBot: { probation: { allowDomains: ['example.com'] } } });
     await kv.put('verified:20001', 'emoji:v1');
     await kv.put('verified:20002', 'emoji:v1');
 
@@ -6535,8 +6536,15 @@ describe('New visitor probation & pending message review (v1.10)', () => {
       await applyVisitorAction(env, '50001', 'trust');
       expect(await kv.get('probation:50001')).toBeNull();
 
-      // 5. Legacy visitor (verified before v1.10, no probation:{uid} key) forwards links untouched
+      // 5. Legacy visitor (verified & already chatted before v1.10, no probation:{uid} key) forwards links untouched
       await kv.put('verified:50004', 'emoji:v1');
+      await getStore(env).putVisitor('50004', {
+        userId: '50004',
+        first_name: 'LegacyUser',
+        msg_count: 5,
+        visitor_msg_count: 3,
+        admin_msg_count: 2,
+      });
       tg.calls.length = 0;
       await handleTelegramUpdate(
         {
@@ -6564,8 +6572,13 @@ describe('New visitor probation & pending message review (v1.10)', () => {
     const tg = mockTelegramProbation();
 
     try {
-      // Explicitly verify opt-in notifyInChat: true delivers single silent chat alert with inline buttons
-      await savePanelConfig(env, { pmBot: { probation: { notifyInChat: true } } });
+      // Explicitly verify opt-in notifyInChat: true (with first-link direct hold disabled to test probation queue path)
+      await savePanelConfig(env, {
+        pmBot: {
+          probation: { notifyInChat: true },
+          smartFilter: { blockFirstLink: false, enabled: false },
+        },
+      });
       await kv.put('verified:51001', 'emoji:v1');
       await kv.put('probation:51001', JSON.stringify({ left: 2, until: Date.now() + 3600 * 1000 }));
 
@@ -6712,6 +6725,7 @@ describe('New visitor probation & pending message review (v1.10)', () => {
 
     try {
       // --- Case A: Approve via Telegram callback button ---
+      await savePanelConfig(env, { pmBot: { smartFilter: { blockFirstLink: false } } });
       await kv.put('verified:52001', 'emoji:v1');
       await kv.put('probation:52001', JSON.stringify({ left: 3, until: Date.now() + 3600 * 1000 }));
 
@@ -7593,6 +7607,8 @@ describe('Cloudflare D1 storage layer, schema idempotency, map fallback & daily 
       'migrated_visitors',
       'music_tracks',
       'rate_limits',
+      'spam_holds',
+      'spam_samples',
       'topic_map',
       'visit_seen',
       'visitors',
@@ -13307,8 +13323,9 @@ describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & 
     });
 
     try {
-      // 1. Default probation (notifyInChat: false): holds suspicious link message in Mini App ONLY
-      //    -> ZERO createForumTopic, ZERO sendMessage to notification group!
+      // 1. Default smartFilter (blockFirstLink: true) + probation (notifyInChat: false):
+      //    first-message non-whitelisted link goes silently into Blocked Logs (recoverable spam_hold)
+      //    -> ZERO createForumTopic, ZERO sendMessage to notification group, NOT permanently banned!
       await kv.put('verified:88001', 'emoji:v1');
       await kv.put('probation:88001', JSON.stringify({ left: 3, until: Date.now() + 3600 * 1000 }));
       await handleTelegramUpdate(
@@ -13324,8 +13341,10 @@ describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & 
         'https://panel.test'
       );
       expect(tgCalls).toHaveLength(0);
-      const heldVisitor = await getVisitorDetail(env, '88001');
-      expect(heldVisitor.pendingReview).toHaveLength(1);
+      const firstLinkOverview = await getBlockedSpamOverview(env);
+      expect(firstLinkOverview.logs.some((l) => l.uid === '88001' && l.reason === 'first_link' && l.recoverable)).toBe(
+        true
+      );
       expect(await kv.get('banned:88001')).toBeNull();
 
       // 2. Real-world TG ad blast after passing verification (even with empty blockedKeywords!)

@@ -153,6 +153,12 @@ export const DEFAULT_PROBATION = {
   notifyInChat: false, // 默认静默收进小程序「访客 → 待审核」，不往通知群/私聊发广告正文、不提前建话题
 };
 
+export const DEFAULT_SMART_FILTER = {
+  enabled: true, // 多族推销证据静默拦截（收入「拦截记录」，绝不自动拉黑）
+  blockFirstLink: true, // 陌生人首条消息含非白名单链接直接静默收入「拦截记录」（不进通知群、不建话题、可一键补发）
+  aiLearning: true, // D1 本地在线自学习（样本达标后高置信+旁证静默收入「拦截记录」，绝不自动拉黑）
+};
+
 export const DEFAULT_MUSIC = {
   enabled: true, // 默认开启（无曲目时前端自动隐藏）
   title: '最近在听',
@@ -722,6 +728,7 @@ export const DEFAULT_CONFIG = {
     chatRetentionDays: 0, // 0 = 永久 | 365 = 1 年 | 180 = 6 个月（仅绑定 D1 时生效）
     showVisitorAvatarInCard: false,
     probation: structuredClone(DEFAULT_PROBATION),
+    smartFilter: structuredClone(DEFAULT_SMART_FILTER),
   },
   updater: {
     forkRepo: '', // e.g. "yourname/rose-panel-bot"
@@ -954,6 +961,16 @@ export function normalizeProbation(baseProbation = DEFAULT_PROBATION, override =
   };
 }
 
+export function normalizeSmartFilter(baseFilter = DEFAULT_SMART_FILTER, override = null) {
+  const base = baseFilter && typeof baseFilter === 'object' ? baseFilter : DEFAULT_SMART_FILTER;
+  const ov = override && typeof override === 'object' ? override : {};
+  return {
+    enabled: (ov.enabled ?? base.enabled) !== false,
+    blockFirstLink: (ov.blockFirstLink ?? base.blockFirstLink) !== false,
+    aiLearning: (ov.aiLearning ?? base.aiLearning) !== false,
+  };
+}
+
 export function normalizeMusicSourceUrl(raw = '') {
   const s = String(raw || '').trim();
   if (!s) return '';
@@ -1049,6 +1066,7 @@ export function mergeConfig(base, override) {
     cloned.probe.alerts = normalizeProbeAlerts(DEFAULT_PROBE_ALERTS, cloned.probe.alerts);
     cloned.pmBot.chatRetentionDays = normalizeChatRetentionDays(cloned.pmBot?.chatRetentionDays);
     cloned.pmBot.probation = normalizeProbation(DEFAULT_PROBATION, cloned.pmBot?.probation);
+    cloned.pmBot.smartFilter = normalizeSmartFilter(DEFAULT_SMART_FILTER, cloned.pmBot?.smartFilter);
     cloned.music = normalizeMusic(DEFAULT_MUSIC, cloned.music);
     cloned.ui = {
       navOrder: normalizeNavOrder(cloned.ui?.navOrder),
@@ -1149,6 +1167,7 @@ export function mergeConfig(base, override) {
         override.pmBot?.chatRetentionDays ?? base.pmBot?.chatRetentionDays
       ),
       probation: normalizeProbation(base.pmBot?.probation, override.pmBot?.probation),
+      smartFilter: normalizeSmartFilter(base.pmBot?.smartFilter, override.pmBot?.smartFilter),
     },
     updater: {
       ...base.updater,
@@ -1424,6 +1443,7 @@ export async function savePanelConfig(env, nextConfig, options = {}) {
       ? merged.pmBot.stickerChallenges.filter((item) => item?.fileId && item?.question && item?.answer).slice(0, 40)
       : [];
     merged.pmBot.probation = normalizeProbation(DEFAULT_PROBATION, merged.pmBot.probation);
+    merged.pmBot.smartFilter = normalizeSmartFilter(DEFAULT_SMART_FILTER, merged.pmBot.smartFilter);
     merged.music = normalizeMusic(DEFAULT_MUSIC, merged.music);
     merged.ui = {
       navOrder: normalizeNavOrder(merged.ui?.navOrder),

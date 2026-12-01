@@ -5135,6 +5135,25 @@ button.visitor-summary-pill:active {
   margin-bottom: 10px;
 }
 
+.blocked-ai-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 10px;
+  border-radius: 11px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.blocked-ai-text {
+  line-height: 1.4;
+  min-width: 0;
+}
+
 .blocked-log-scroll {
   flex: 1 1 auto;
   overflow-y: auto;
