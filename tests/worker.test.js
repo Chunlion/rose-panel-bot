@@ -62,6 +62,7 @@ import {
 import { getLeaderboard, getMemberTicket, performCheckin, resolveLevel } from '../src/worker/checkin.js';
 import {
   CHAT_RETENTION_DAYS_OPTIONS,
+  DEFAULT_BANNER,
   DEFAULT_CONFIG,
   DEFAULT_DOCK_STYLE,
   DEFAULT_LANGUAGE,
@@ -73,8 +74,11 @@ import {
   LANGUAGE_IDS,
   MAX_MUSIC_TRACKS,
   THEME_PRESET_IDS,
+  clampBannerAspectRatio,
+  loadBannerConfigFast,
   loadPanelConfig,
   loadWallpaperConfigFast,
+  normalizeBanner,
   normalizeChatRetentionDays,
   normalizeDockStyle,
   normalizeLanguage,
@@ -9217,6 +9221,7 @@ describe('Theme presets & frosted glass dock style', () => {
       petTabs: ['profile', 'sites'],
       petGreeting: '',
       wallpaper: DEFAULT_WALLPAPER,
+      banner: DEFAULT_BANNER,
     });
 
     // Legacy KV config without ui.themePreset / ui.dockStyle / ui.language falls back cleanly to rose + solid + auto
@@ -9242,6 +9247,13 @@ describe('Theme presets & frosted glass dock style', () => {
         blur: 0,
         veil: 0,
         random: true,
+      },
+      banner: {
+        enabled: false,
+        src: '',
+        fx: 50,
+        fy: 30,
+        aspectRatio: 2.8,
       },
     });
 
@@ -9725,6 +9737,7 @@ describe('Pre-release hygiene: unified command menus, dead config removal & stat
       'start',
       'panel',
       'set',
+      'setbanner',
       'setbg',
       'add',
       'resetbadge',
@@ -12988,6 +13001,271 @@ describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & 
       expect(await kv.get('await_wallpaper:999')).toBeNull();
     } finally {
       globalThis.fetch = origFetch;
+    }
+  });
+
+  it('normalizes profile banner config, guards stale uploads, never leaks file_id, and clamps aspect ratios', async () => {
+    const kv = createMemoryKV();
+    const env = {
+      BOT_TOKEN: '123456:TEST_TOKEN',
+      WEBHOOK_SECRET: 'sec_test',
+      ADMIN_IDS: '999',
+      TOPIC_MAP: kv,
+    };
+
+    // Ratio clamping helper
+    expect(clampBannerAspectRatio(0)).toBe(2.8);
+    expect(clampBannerAspectRatio(1.5)).toBe(2.5);
+    expect(clampBannerAspectRatio(2.64)).toBe(2.64);
+    expect(clampBannerAspectRatio(6.4)).toBe(3.4);
+
+    // Client save cannot inject raw fileId and defaults to portrait-friendly focal point (50, 30)
+    const injected = await savePanelConfig(env, {
+      ui: {
+        banner: {
+          mode: 'telegram',
+          fileId: 'AgACAgUAAxkBAAI_SPOOFED_BANNER_001',
+          fx: 140,
+          fy: -10,
+        },
+      },
+    });
+    expect(injected.ui.banner.mode).toBe('off');
+    expect(injected.ui.banner.fileId).toBe('');
+    expect(injected.ui.banner.fx).toBe(100);
+    expect(injected.ui.banner.fy).toBe(0);
+
+    // Server upload via /setbanner stores file, dimensions, and portrait-friendly 50/30 default
+    const ts = 1796127000000;
+    const saved = await savePanelConfig(
+      env,
+      {
+        ui: {
+          banner: {
+            mode: 'telegram',
+            fileId: 'AgACAgUAAxkBAAI_REAL_BANNER_12345',
+            files: [
+              {
+                id: 'bn_test0001',
+                fileId: 'AgACAgUAAxkBAAI_REAL_BANNER_12345',
+                width: 1280,
+                height: 492,
+                fx: 50,
+                fy: 30,
+                updatedAt: ts,
+              },
+            ],
+            fx: 50,
+            fy: 30,
+            ratio: 2.602,
+            updatedAt: ts,
+          },
+        },
+      },
+      { allowServerBanner: true }
+    );
+
+    // Public config never leaks fileId and remains visible even when probe is private and wallpaper is off
+    const pub = sanitizePublicConfig(
+      { ...saved, probe: { ...saved.probe, visibility: 'private' } },
+      env,
+      false,
+      'https://panel.test'
+    );
+    expect(pub.ui.banner.enabled).toBe(true);
+    expect(pub.ui.banner.src).toBe(`/api/banner?id=bn_test0001&v=${ts}`);
+    expect(pub.ui.banner.fx).toBe(50);
+    expect(pub.ui.banner.fy).toBe(30);
+    expect(pub.ui.banner.aspectRatio).toBe(2.602);
+    expect(pub.ui.banner.width).toBe(1280);
+    expect(pub.ui.banner.height).toBe(492);
+    expect(JSON.stringify(pub)).not.toContain('AgACAgUAAxkBAAI_REAL_BANNER_12345');
+
+    // Admin config also never leaks raw fileId
+    const adm = sanitizeAdminConfig(saved, env);
+    expect(adm.ui.banner.hasFile).toBe(true);
+    expect(adm.ui.banner.previewUrl).toBe(`/api/banner?id=bn_test0001&v=${ts}`);
+    expect(JSON.stringify(adm)).not.toContain('AgACAgUAAxkBAAI_REAL_BANNER_12345');
+
+    // Stale Settings payload (baseUpdatedAt < server updatedAt) cannot overwrite or clear the newer /setbanner upload
+    const afterStale = await savePanelConfig(env, {
+      ui: {
+        banner: {
+          mode: 'off',
+          clearFile: true,
+          fx: 20,
+          fy: 80,
+          baseUpdatedAt: ts - 5000,
+        },
+      },
+    });
+    expect(afterStale.ui.banner.mode).toBe('telegram');
+    expect(afterStale.ui.banner.files).toHaveLength(1);
+    expect(afterStale.ui.banner.fx).toBe(50);
+    expect(afterStale.ui.banner.fy).toBe(30);
+
+    // Fresh Settings payload can update focal point and keep files[0] synchronized
+    const afterFocal = await savePanelConfig(env, {
+      ui: {
+        banner: {
+          mode: 'telegram',
+          fx: 42,
+          fy: 24,
+          baseUpdatedAt: ts,
+        },
+      },
+    });
+    expect(afterFocal.ui.banner.fx).toBe(42);
+    expect(afterFocal.ui.banner.fy).toBe(24);
+    expect(afterFocal.ui.banner.files[0].fx).toBe(42);
+    expect(afterFocal.ui.banner.files[0].fy).toBe(24);
+
+    // URL mode validates HTTPS-only and strips invalid URLs
+    const normalizedBadUrl = normalizeBanner(DEFAULT_BANNER, { mode: 'url', url: 'javascript:alert(1)' });
+    expect(normalizedBadUrl.url).toBe('');
+    const normalizedGoodUrl = normalizeBanner(DEFAULT_BANNER, {
+      mode: 'url',
+      url: 'https://img.example.com/trio.webp',
+      fx: 55,
+      fy: 28,
+      ratio: 2.75,
+    });
+    expect(normalizedGoodUrl.url).toBe('https://img.example.com/trio.webp');
+    expect(normalizedGoodUrl.ratio).toBe(2.75);
+  });
+
+  it('handles /setbanner photo capture (picking >=1280px tier), 2MB doc limit, mutual exclusion, DM reply guard, and /api/banner streaming', async () => {
+    clearWallpaperFilePathCache();
+    const kv = createMemoryKV();
+    const env = {
+      BOT_TOKEN: '123456:TEST_TOKEN',
+      WEBHOOK_SECRET: 'sec_test',
+      ADMIN_IDS: '999',
+      TOPIC_MAP: kv,
+    };
+    const origFetch = globalThis.fetch;
+    const sentMessages = [];
+    let getFileCalls = 0;
+    globalThis.fetch = vi.fn(async (url, init) => {
+      const u = String(url);
+      if (u.includes('/sendMessage')) {
+        const body = init?.body ? JSON.parse(init.body) : {};
+        sentMessages.push(body);
+        return new Response(JSON.stringify({ ok: true, result: { message_id: sentMessages.length + 500 } }), {
+          status: 200,
+        });
+      }
+      if (u.includes('/getFile')) {
+        getFileCalls += 1;
+        return new Response(
+          JSON.stringify({ ok: true, result: { file_path: 'photos/banner_1280.jpg', file_size: 240_000 } }),
+          { status: 200 }
+        );
+      }
+      if (u.includes('api.telegram.org/file/bot123456:TEST_TOKEN/photos/banner_1280.jpg')) {
+        return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), {
+          status: 200,
+          headers: { 'Content-Length': '4' },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+    });
+
+    try {
+      const commands = buildBotCommandSets({});
+      expect(commands.adminPrivateCommands.some((c) => c.command === 'setbanner')).toBe(true);
+
+      const sendUpdate = (message) =>
+        worker.fetch(
+          new Request('https://panel.test/webhook', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Telegram-Bot-Api-Secret-Token': 'sec_test',
+            },
+            body: JSON.stringify({ update_id: Math.floor(Math.random() * 1e6), message }),
+          }),
+          env
+        );
+
+      // Entering /setbanner clears await_wallpaper so wait states stay mutually exclusive
+      await kv.put('await_wallpaper:999', '1');
+      await sendUpdate({
+        message_id: 201,
+        chat: { id: 999, type: 'private' },
+        from: { id: 999, is_bot: false, first_name: 'Owner' },
+        text: '/setbanner',
+      });
+      expect(await kv.get('await_banner:999')).toBe('1');
+      expect(await kv.get('await_wallpaper:999')).toBeNull();
+
+      // Oversized (>2MB) document is rejected while keeping wait state cleanly usable
+      await sendUpdate({
+        message_id: 202,
+        chat: { id: 999, type: 'private' },
+        from: { id: 999, is_bot: false, first_name: 'Owner' },
+        document: {
+          file_id: 'BQACAgUAAxkBAAI_HUGE_BANNER_001',
+          mime_type: 'image/png',
+          file_name: 'huge.png',
+          file_size: 3 * 1024 * 1024,
+        },
+      });
+      expect(sentMessages[sentMessages.length - 1].text).toContain('2 MB');
+
+      // Sending a multi-tier photo selects the smallest tier >= 1280px wide (not the oversized 2560px tier)
+      await sendUpdate({
+        message_id: 203,
+        chat: { id: 999, type: 'private' },
+        from: { id: 999, is_bot: false, first_name: 'Owner' },
+        photo: [
+          { file_id: 'AgACAgUAAxkBAAI_TIER_320_000001', width: 320, height: 120, file_size: 12_000 },
+          { file_id: 'AgACAgUAAxkBAAI_TIER_800_000002', width: 800, height: 300, file_size: 48_000 },
+          { file_id: 'AgACAgUAAxkBAAI_TIER_1280_00003', width: 1280, height: 480, file_size: 140_000 },
+          { file_id: 'AgACAgUAAxkBAAI_TIER_2560_00004', width: 2560, height: 960, file_size: 620_000 },
+        ],
+      });
+      expect(await kv.get('await_banner:999')).toBeNull();
+
+      const fastBanner = await loadBannerConfigFast(env);
+      expect(fastBanner.mode).toBe('telegram');
+      expect(fastBanner.fileId).toBe('AgACAgUAAxkBAAI_TIER_1280_00003');
+      expect(fastBanner.files[0].width).toBe(1280);
+      expect(fastBanner.files[0].height).toBe(480);
+      expect(fastBanner.fx).toBe(50);
+      expect(fastBanner.fy).toBe(30);
+
+      // /api/banner streams cleanly even when wallpaper is off and probe is private
+      const bnId = fastBanner.files[0].id;
+      const bnVer = fastBanner.files[0].updatedAt;
+      const okRes = await worker.fetch(new Request(`https://panel.test/api/banner?id=${bnId}&v=${bnVer}`), env);
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get('Content-Type')).toBe('image/jpeg');
+      expect(okRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(okRes.headers.get('Cache-Control')).toContain('immutable');
+      expect(getFileCalls).toBe(1);
+
+      // Mismatched ?v= redirects to canonical ?id=...&v=... with zero Telegram fetches
+      const redirRes = await worker.fetch(new Request(`https://panel.test/api/banner?id=${bnId}&v=stale999`), env);
+      expect(redirRes.status).toBe(302);
+      expect(redirRes.headers.get('Location')).toBe(`/api/banner?id=${bnId}&v=${bnVer}`);
+      expect(getFileCalls).toBe(1);
+
+      // /setbanner clear disables and removes the banner
+      await sendUpdate({
+        message_id: 204,
+        chat: { id: 999, type: 'private' },
+        from: { id: 999, is_bot: false, first_name: 'Owner' },
+        text: '/setbanner clear',
+      });
+      const cleared = await loadBannerConfigFast(env);
+      expect(cleared.mode).toBe('off');
+      expect(cleared.files).toEqual([]);
+      const goneRes = await worker.fetch(new Request(`https://panel.test/api/banner?id=${bnId}&v=${bnVer}`), env);
+      expect(goneRes.status).toBe(404);
+    } finally {
+      globalThis.fetch = origFetch;
+      clearWallpaperFilePathCache();
     }
   });
 });

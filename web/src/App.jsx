@@ -404,6 +404,7 @@ export default function App() {
     appearancePreview?.petGreeting ?? bootstrap?.config?.ui?.petGreeting
   );
   const activeWallpaper = appearancePreview?.wallpaper ?? bootstrap?.config?.ui?.wallpaper ?? null;
+  const activeBanner = appearancePreview?.banner ?? bootstrap?.config?.ui?.banner ?? null;
   const [wallpaperSeed, setWallpaperSeed] = useState(
     () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
   );
@@ -1039,6 +1040,7 @@ export default function App() {
             onCheckin={handleCheckin}
             checkinLoading={checkinLoading}
             daylightPos={daylightPos}
+            bannerConfig={activeBanner}
             petConfig={petConfig}
             petMigration={petMigration}
             player={player}

@@ -38,6 +38,7 @@ import {
   saveDmMessageMap,
 } from './inbox.js';
 import {
+  MAX_BANNER_BYTES,
   MAX_WALLPAPER_BYTES,
   WEBHOOK_ALLOWED_UPDATES,
   buildPanelButton,
@@ -94,6 +95,7 @@ export function buildBotCommandSets(cfg = {}) {
   const adminPrivateCommands = [
     ...privateCommands,
     { command: 'set', description: '设动态贴纸徽章（跟贴纸链接或直接发贴纸）' },
+    { command: 'setbanner', description: '设名片顶部图片签名栏（回复图片或直接发图）' },
     { command: 'setbg', description: '设面板背景壁纸（回复图片或直接发图）' },
     { command: 'add', description: '添加表情包看图验证题（发贴纸再贴题目）' },
     { command: 'resetbadge', description: '恢复默认玫瑰票根徽章' },
@@ -645,6 +647,113 @@ async function applyCapturedWallpaper(env, requestOrigin, chatId, captured, conf
     parse_mode: 'HTML',
     reply_markup: {
       inline_keyboard: [[buildPanelButton(env, requestOrigin, '⚙️ 打开设置微调壁纸', { isGroup: false, query: 'settings=profile' })]],
+    },
+  });
+}
+
+function pickOptimalBannerPhoto(photos = []) {
+  const valid = photos.filter((p) => p?.file_id);
+  if (valid.length === 0) return null;
+  const sorted = [...valid].sort((a, b) => Number(a.width || 0) - Number(b.width || 0));
+  return sorted.find((p) => Number(p.width || 0) >= 1280) || sorted[sorted.length - 1];
+}
+
+function extractBannerFromMessage(msg) {
+  const candidates = [msg, msg?.reply_to_message].filter(Boolean);
+  for (const target of candidates) {
+    if (Array.isArray(target.photo) && target.photo.length > 0) {
+      const chosen = pickOptimalBannerPhoto(target.photo);
+      if (chosen?.file_id) {
+        return {
+          fileId: String(chosen.file_id),
+          fileSize: Number(chosen.file_size || 0),
+          width: Number(chosen.width || 0),
+          height: Number(chosen.height || 0),
+          isPhoto: true,
+        };
+      }
+    }
+    if (target.animation || target.video || target.sticker) {
+      return {
+        error: '签名横幅暂不支持动图 / 视频 / 贴纸，请发送静态图片（推荐直接发普通照片，或 ≤ 2 MB 的 JPG/PNG/WebP/AVIF 原图）。',
+      };
+    }
+    if (target.document?.file_id) {
+      const mime = String(target.document.mime_type || '').toLowerCase().trim();
+      const fileName = String(target.document.file_name || '').toLowerCase();
+      const validExt = /\.(?:jpe?g|png|webp|avif)$/i.test(fileName);
+      if (!ALLOWED_WALLPAPER_DOC_MIMES.has(mime) && !(mime === '' && validExt)) {
+        return {
+          error: '仅支持静态图片格式（JPG / PNG / WebP / AVIF），不支持动图、SVG 或其他文件。',
+        };
+      }
+      const size = Number(target.document.file_size || 0);
+      if (size > MAX_BANNER_BYTES) {
+        return {
+          error: '签名横幅位于首屏，原图文件限制 ≤ 2 MB。建议直接以普通「照片」发送（Telegram 会自动优化为高清省流图），或压缩为 WebP 后再发。',
+        };
+      }
+      return {
+        fileId: String(target.document.file_id),
+        fileSize: size,
+        width: 0,
+        height: 0,
+        isPhoto: false,
+      };
+    }
+  }
+  return null;
+}
+
+async function applyCapturedBanner(env, requestOrigin, chatId, captured) {
+  const updatedAt = Date.now();
+  const randId = `bn_${Math.floor(Math.random() * 0xffffffff)
+    .toString(16)
+    .padStart(8, '0')}`;
+  const width = Number(captured.width || 0);
+  const height = Number(captured.height || 0);
+  const ratio = width > 0 && height > 0 ? Number((width / height).toFixed(3)) : 0;
+  const nextFiles = [
+    {
+      id: randId,
+      fileId: captured.fileId,
+      width,
+      height,
+      fx: 50,
+      fy: 30,
+      updatedAt,
+    },
+  ];
+
+  await savePanelConfig(
+    env,
+    {
+      ui: {
+        banner: {
+          mode: 'telegram',
+          fileId: captured.fileId,
+          files: nextFiles,
+          fx: 50,
+          fy: 30,
+          ratio,
+          updatedAt,
+        },
+      },
+    },
+    { allowServerBanner: true }
+  );
+
+  await tgCall(env, 'sendMessage', {
+    chat_id: chatId,
+    text: [
+      `🎀 <b>名片顶部图片签名栏已生效！</b>`,
+      ``,
+      `• 已自动按人像友好焦点（偏上防裁头）适配外屏、分屏与宽屏比例。`,
+      `• 可在小程序 <b>⚙️ 设置 → 名片与外观</b> 里轻点图片微调焦点位置，或发 <code>/setbanner clear</code> 关闭。`,
+    ].join('\n'),
+    parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [[buildPanelButton(env, requestOrigin, '⚙️ 打开设置调整焦点', { isGroup: false, query: 'settings=profile' })]],
     },
   });
 }
@@ -2887,6 +2996,62 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
     const isAdmin = await isUserAdmin(env, msg.from.id, tgCall);
     const inboxMode = await resolveInboxMode(env, supergroupId);
 
+    // Admin custom profile banner command (`/setbanner`, `/setbanner clear|off`, or photo with caption `/setbanner`)
+    // Evaluated BEFORE DM-push reply relay & music capture so `/setbanner` is never forwarded to visitors.
+    const setBannerCmd =
+      parsed?.cmd === 'setbanner' ? parsed : captionParsed?.cmd === 'setbanner' ? captionParsed : null;
+    if (isAdmin && setBannerCmd) {
+      const arg = String(setBannerCmd.args || '').trim().toLowerCase();
+      if (arg === 'clear' || arg === 'off' || arg === 'reset') {
+        await env.TOPIC_MAP.delete(`await_banner:${uid}`);
+        await savePanelConfig(
+          env,
+          { ui: { banner: { mode: 'off', clearFile: true } } },
+          { allowServerBanner: true }
+        );
+        await tgCall(env, 'sendMessage', {
+          chat_id: msg.chat.id,
+          text: '🎀 已关闭并清除名片顶部图片签名栏，恢复经典票根样式！',
+          reply_markup: {
+            inline_keyboard: [[buildPanelButton(env, requestOrigin, '🎫 打开面板查看', { isGroup: false })]],
+          },
+        });
+        return;
+      }
+
+      const extracted = extractBannerFromMessage(msg);
+      if (extracted?.error) {
+        await tgCall(env, 'sendMessage', {
+          chat_id: msg.chat.id,
+          text: `⚠️ ${extracted.error}`,
+        });
+        return;
+      }
+      if (extracted?.fileId) {
+        await env.TOPIC_MAP.delete(`await_banner:${uid}`);
+        await applyCapturedBanner(env, requestOrigin, msg.chat.id, extracted);
+        return;
+      }
+
+      await env.TOPIC_MAP.delete(`await_badge:${uid}`);
+      await env.TOPIC_MAP.delete(`await_verify_quiz:${uid}`);
+      await env.TOPIC_MAP.delete(`await_wallpaper:${uid}`);
+      await env.TOPIC_MAP.put(`await_banner:${uid}`, '1', { expirationTtl: 300 });
+      await tgCall(env, 'sendMessage', {
+        chat_id: msg.chat.id,
+        text: [
+          `🎀 <b>设置名片顶部图片签名栏（5 分钟内有效）</b>`,
+          ``,
+          `请直接发送一张 <b>横幅/三联拼图照片</b> 给我（推荐直接发普通照片，首屏加载最快、画质清晰）；`,
+          `也支持发送 <b>≤ 2 MB</b> 的 JPG / PNG / WebP / AVIF 原图文件。`,
+          ``,
+          `<i>💡 也可回复任意图片发 <code>/setbanner</code>，或发 <code>/setbanner clear</code> 关闭，<code>/cancel</code> 取消。</i>`,
+        ].join('\n'),
+        parse_mode: 'HTML',
+      });
+      return;
+    }
+
     // Admin custom wallpaper command (`/setbg`, `/setbg clear|off`, or photo with caption `/setbg`)
     // Evaluated BEFORE DM-push reply relay & music capture so `/setbg` is never forwarded to visitors.
     const setBgCmd = parsed?.cmd === 'setbg' ? parsed : captionParsed?.cmd === 'setbg' ? captionParsed : null;
@@ -2925,6 +3090,7 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
 
       await env.TOPIC_MAP.delete(`await_badge:${uid}`);
       await env.TOPIC_MAP.delete(`await_verify_quiz:${uid}`);
+      await env.TOPIC_MAP.delete(`await_banner:${uid}`);
       await env.TOPIC_MAP.put(`await_wallpaper:${uid}`, '1', { expirationTtl: 300 });
       await tgCall(env, 'sendMessage', {
         chat_id: msg.chat.id,
@@ -2944,6 +3110,7 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
     // Admin badge capture commands (/set or /setbadge, /resetbadge)
     if (isAdmin && (parsed?.cmd === 'set' || parsed?.cmd === 'setbadge')) {
       await env.TOPIC_MAP.delete(`await_wallpaper:${uid}`);
+      await env.TOPIC_MAP.delete(`await_banner:${uid}`);
       await env.TOPIC_MAP.delete(`await_verify_quiz:${uid}`);
       try {
         const captured = await extractStickersFromMessage(env, msg);
@@ -2997,6 +3164,7 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
       await env.TOPIC_MAP.delete(`await_badge:${uid}`);
       await env.TOPIC_MAP.delete(`await_verify_quiz:${uid}`);
       await env.TOPIC_MAP.delete(`await_wallpaper:${uid}`);
+      await env.TOPIC_MAP.delete(`await_banner:${uid}`);
       await tgCall(env, 'sendMessage', { chat_id: msg.chat.id, text: '已取消当前录入流程。' });
       return;
     }
@@ -3005,6 +3173,7 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
     if (isAdmin && (parsed?.cmd === 'add' || parsed?.cmd === 'addverify')) {
       await env.TOPIC_MAP.delete(`await_badge:${uid}`);
       await env.TOPIC_MAP.delete(`await_wallpaper:${uid}`);
+      await env.TOPIC_MAP.delete(`await_banner:${uid}`);
       // 1-step shortcut: replying to a sticker with `/add 问题 | 正确 | 错1 | 错2 | 错3`
       let targetSticker = msg.reply_to_message?.sticker
         ? normalizeStickerObject(msg.reply_to_message.sticker)
@@ -3137,6 +3306,31 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
           },
         });
         return;
+      }
+
+      const waitingBanner = await env.TOPIC_MAP.get(`await_banner:${uid}`);
+      if (waitingBanner === '1') {
+        // Never swallow an owner's DM-mode reply to a visitor's forwarded message during the 5-min /setbanner window
+        const repliedToVisitorDm =
+          msg.reply_to_message?.message_id &&
+          Boolean(await lookupDmMessageEntry(env, msg.reply_to_message.message_id).catch(() => null));
+        if (!repliedToVisitorDm) {
+          const extracted = extractBannerFromMessage(msg);
+          if (extracted?.error) {
+            await tgCall(env, 'sendMessage', {
+              chat_id: msg.chat.id,
+              text: `⚠️ ${extracted.error}`,
+            });
+            return;
+          }
+          if (extracted?.fileId) {
+            await env.TOPIC_MAP.delete(`await_banner:${uid}`);
+            await applyCapturedBanner(env, requestOrigin, msg.chat.id, extracted);
+            return;
+          }
+          // Non-image plain message: exit /setbanner wait so normal commands or replies are never blocked
+          await env.TOPIC_MAP.delete(`await_banner:${uid}`);
+        }
       }
 
       const waitingWallpaper = await env.TOPIC_MAP.get(`await_wallpaper:${uid}`);

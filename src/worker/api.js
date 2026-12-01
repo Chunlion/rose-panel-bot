@@ -24,6 +24,7 @@ import { getLeaderboard, getMemberTicket, performCheckin } from './checkin.js';
 import {
   BADGE_CATALOG,
   LEVELS,
+  loadBannerConfigFast,
   loadPanelConfig,
   loadWallpaperConfigFast,
   sanitizeAdminConfig,
@@ -46,6 +47,7 @@ import { APP_VERSION } from './version.js';
 import { getVisitStats, recordMonthlyVisit } from './visitStats.js';
 import {
   handleAvatarProxy,
+  handleBannerProxy,
   handleMusicStreamProxy,
   handleSignedMediaProxy,
   handleStickerProxy,
@@ -195,6 +197,12 @@ export async function handleApiRequest(request, env, url, ctx = null) {
   if (path === '/api/wallpaper' && method === 'GET') {
     const wallpaper = await loadWallpaperConfigFast(env);
     return handleWallpaperProxy(env, request, wallpaper, ctx);
+  }
+
+  // Server-owned Telegram profile banner proxy (independent of wallpaper/probe privacy scope; <= 2 MB)
+  if (path === '/api/banner' && method === 'GET') {
+    const banner = await loadBannerConfigFast(env);
+    return handleBannerProxy(env, request, banner, ctx);
   }
 
   // Privacy-safe owner/bot card avatar proxy (never leaks numeric owner UID or BOT_TOKEN)

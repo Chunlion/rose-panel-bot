@@ -1151,6 +1151,16 @@ export default function SettingsDrawer({
           },
         };
       }
+      if (payload.ui?.banner && typeof payload.ui.banner === 'object') {
+        const { hasFile: _bhf, previewUrl: _bpu, files: _bfiles, ...cleanBn } = payload.ui.banner;
+        payload.ui = {
+          ...payload.ui,
+          banner: {
+            ...cleanBn,
+            baseUpdatedAt: Number(adminConfig?.ui?.banner?.updatedAt || 0),
+          },
+        };
+      }
       const res = await apiRequest('/api/admin/config', {
         method: 'PUT',
         body: payload,
@@ -1313,6 +1323,95 @@ export default function SettingsDrawer({
                 random: nextWp.random !== false,
               },
             });
+          };
+          const bn = {
+            mode: 'off',
+            url: '',
+            hasFile: false,
+            files: [],
+            updatedAt: 0,
+            previewUrl: '',
+            fx: 50,
+            fy: 30,
+            ratio: 0,
+            ...(draft.ui?.banner || {}),
+          };
+          const bnPrimaryFile = Array.isArray(bn.files) && bn.files.length > 0 ? bn.files[0] : null;
+          const bnCleanUrl = /^https:\/\/[^\s"'<>\\)]+$/i.test(String(bn.url || '').trim())
+            ? String(bn.url || '').trim()
+            : '';
+          const bnPreviewSrc =
+            bn.mode === 'url'
+              ? bnCleanUrl
+              : bn.mode === 'telegram'
+                ? bnPrimaryFile?.previewUrl || (bn.hasFile ? bn.previewUrl : '')
+                : '';
+          const bnNaturalRatio =
+            bn.mode === 'telegram' && bnPrimaryFile?.width > 0 && bnPrimaryFile?.height > 0
+              ? bnPrimaryFile.width / bnPrimaryFile.height
+              : Number(bn.ratio || 0);
+          const bnPreviewRatio =
+            bnNaturalRatio > 0 ? Math.min(Math.max(Number(bnNaturalRatio.toFixed(3)), 2.5), 3.4) : 2.8;
+          const updateBanner = (patch, { silent = false } = {}) => {
+            if (!silent) haptic('light');
+            const nextBn = { ...bn, ...patch };
+            if (patch.clearFile) {
+              nextBn.hasFile = false;
+              nextBn.files = [];
+              nextBn.previewUrl = '';
+              if (nextBn.mode === 'telegram') nextBn.mode = 'off';
+            }
+            if (patch.url !== undefined && String(patch.url || '').trim() !== String(bn.url || '').trim()) {
+              nextBn.ratio = 0;
+            }
+            if (
+              Array.isArray(nextBn.files) &&
+              nextBn.files.length > 0 &&
+              (patch.fx !== undefined || patch.fy !== undefined)
+            ) {
+              nextBn.files = nextBn.files.map((f, idx) =>
+                idx === 0 ? { ...f, fx: nextBn.fx, fy: nextBn.fy } : f
+              );
+            }
+            setDraft((prev) => ({
+              ...prev,
+              ui: {
+                ...(prev.ui || {}),
+                banner: nextBn,
+              },
+            }));
+            const nextPrimary = Array.isArray(nextBn.files) && nextBn.files.length > 0 ? nextBn.files[0] : null;
+            const nextCleanUrl = /^https:\/\/[^\s"'<>\\)]+$/i.test(String(nextBn.url || '').trim())
+              ? String(nextBn.url || '').trim()
+              : '';
+            const nextSrc =
+              nextBn.mode === 'url'
+                ? nextCleanUrl
+                : nextBn.mode === 'telegram'
+                  ? nextPrimary?.previewUrl || (nextBn.hasFile ? nextBn.previewUrl : '')
+                  : '';
+            const nextNatRatio =
+              nextBn.mode === 'telegram' && nextPrimary?.width > 0 && nextPrimary?.height > 0
+                ? nextPrimary.width / nextPrimary.height
+                : Number(nextBn.ratio || 0);
+            const nextAspect =
+              nextNatRatio > 0 ? Math.min(Math.max(Number(nextNatRatio.toFixed(3)), 2.5), 3.4) : 2.8;
+            onPreviewAppearance?.({
+              banner: {
+                enabled: Boolean(nextSrc),
+                src: nextSrc,
+                fx: Math.min(Math.max(Math.round(Number(nextBn.fx ?? 50)), 0), 100),
+                fy: Math.min(Math.max(Math.round(Number(nextBn.fy ?? 30)), 0), 100),
+                aspectRatio: nextAspect,
+              },
+            });
+          };
+          const handleBannerFocalPick = (e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const nextFx = Math.min(Math.max(Math.round(((e.clientX - rect.left) / rect.width) * 100), 0), 100);
+            const nextFy = Math.min(Math.max(Math.round(((e.clientY - rect.top) / rect.height) * 100), 0), 100);
+            updateBanner({ fx: nextFx, fy: nextFy });
           };
           const themeMeta = getThemePresetMeta(themePreset);
           const dockMeta = getDockStyleMeta(dockStyle);
@@ -1761,6 +1860,207 @@ export default function SettingsDrawer({
                           </button>
                         );
                       })}
+                    </div>
+
+                    <div className="field-label" style={{ marginTop: 16, marginBottom: 8 }}>
+                      {L('名片顶部图片签名栏（内嵌圆角画框 · 仅个人名片）', 'Profile Top Image Banner (Inset Rounded Frame · Card Only)')}
+                    </div>
+                    <div className="wallpaper-settings-box">
+                      <div className="pet-mode-row" style={{ marginBottom: 8 }}>
+                        <button
+                          type="button"
+                          className={`pill ${bn.mode === 'off' ? 'rose' : ''}`}
+                          style={{ cursor: 'pointer' }}
+                          aria-pressed={bn.mode === 'off'}
+                          onClick={() => updateBanner({ mode: 'off', clearFile: false })}
+                        >
+                          {bn.mode === 'off' ? '✓ ' : ''}{L('关闭', 'Off')}
+                        </button>
+                        <button
+                          type="button"
+                          className={`pill ${bn.mode === 'url' ? 'rose' : ''}`}
+                          style={{ cursor: 'pointer' }}
+                          aria-pressed={bn.mode === 'url'}
+                          onClick={() => updateBanner({ mode: 'url', clearFile: false })}
+                        >
+                          {bn.mode === 'url' ? '✓ ' : ''}{L('图片链接', 'Image URL')}
+                        </button>
+                        <button
+                          type="button"
+                          className={`pill ${bn.mode === 'telegram' ? 'rose' : ''}`}
+                          style={{ cursor: bn.hasFile ? 'pointer' : 'not-allowed', opacity: bn.hasFile ? 1 : 0.55 }}
+                          disabled={!bn.hasFile}
+                          aria-pressed={bn.mode === 'telegram'}
+                          title={
+                            bn.hasFile
+                              ? L('使用通过 /setbanner 上传的 Telegram 图片', 'Use Telegram image uploaded via /setbanner')
+                              : L('请先在机器人私聊发送 /setbanner 上传一张图片', 'Send /setbanner in Bot DM first to upload an image')
+                          }
+                          onClick={() => updateBanner({ mode: 'telegram', clearFile: false })}
+                        >
+                          {bn.mode === 'telegram' ? '✓ ' : ''}{L('TG 发图 (/setbanner)', 'TG Photo (/setbanner)')}
+                        </button>
+                      </div>
+
+                      {!bn.hasFile && (
+                        <div className="field-hint" style={{ marginBottom: 8 }}>
+                          {L(
+                            '想免图床直接换名片签名栏？在机器人私聊发 /setbanner 并发送横幅或三联拼图照片即可。',
+                            'Want zero-host uploads? Send /setbanner with a horizontal photo or collage in Bot DM.'
+                          )}
+                        </div>
+                      )}
+
+                      {bn.mode === 'off' && bn.hasFile && (
+                        <div className="wallpaper-saved-row">
+                          <span>{L('已保留 /setbanner 上传的横幅，切回「TG 发图」即可复用', 'Uploaded /setbanner image kept; switch back anytime')}</span>
+                          <button
+                            type="button"
+                            className="btn btn-soft btn-sm"
+                            onClick={() => updateBanner({ mode: 'off', clearFile: true })}
+                          >
+                            {L('彻底清除', 'Remove')}
+                          </button>
+                        </div>
+                      )}
+
+                      {bn.mode === 'url' && (
+                        <div className="field" style={{ marginBottom: 8 }}>
+                          <input
+                            type="url"
+                            className="input"
+                            style={{ fontSize: 12.5 }}
+                            placeholder={L(
+                              '填写单张静态 https:// 图片直链（建议宽横幅或三联拼图，不支持随机图接口）',
+                              'Enter a single static https:// image URL (horizontal banner or collage recommended)'
+                            )}
+                            value={bn.url || ''}
+                            onChange={(e) => updateBanner({ url: e.target.value }, { silent: true })}
+                          />
+                        </div>
+                      )}
+
+                      {bn.mode === 'telegram' && bn.hasFile && (
+                        <div className="wallpaper-saved-row" style={{ marginBottom: 8 }}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>
+                              {L('已保存 Telegram 名片签名横幅', 'Telegram Profile Banner Saved')}
+                            </div>
+                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                              {L('私聊机器人再发 /setbanner 可直接替换图片', 'Send /setbanner in Bot DM to replace')}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-soft btn-sm"
+                            onClick={() => updateBanner({ mode: 'off', clearFile: true })}
+                          >
+                            {L('彻底清除', 'Clear')}
+                          </button>
+                        </div>
+                      )}
+
+                      {bn.mode !== 'off' && bnPreviewSrc && (
+                        <div className="banner-focal-section">
+                          <div className="banner-focal-grid">
+                            <div className="banner-focal-col">
+                              <div className="banner-focal-caption">
+                                <span>{L('轻点图中人脸/主体定焦点', 'Tap face / subject to set focus')}</span>
+                                <span>{bn.fx}% · {bn.fy}%</span>
+                              </div>
+                              <div className="banner-focal-stage-wrap">
+                                <div
+                                  className="banner-focal-stage"
+                                  role="button"
+                                  tabIndex={0}
+                                  aria-label={L('点击图片设置焦点位置', 'Click image to choose focal point')}
+                                  onClick={handleBannerFocalPick}
+                                >
+                                  <img
+                                    src={bnPreviewSrc}
+                                    alt=""
+                                    className="banner-focal-source"
+                                    referrerPolicy="no-referrer"
+                                    onLoad={(e) => {
+                                      const nw = e.currentTarget?.naturalWidth || 0;
+                                      const nh = e.currentTarget?.naturalHeight || 0;
+                                      const urlWasEdited =
+                                        String(bn.url || '').trim() !== String(adminConfig?.ui?.banner?.url || '').trim();
+                                      if (bn.mode === 'url' && urlWasEdited && nw > 0 && nh > 0) {
+                                        const detected = Number((nw / nh).toFixed(3));
+                                        if (Math.abs(detected - Number(bn.ratio || 0)) > 0.02) {
+                                          updateBanner({ ratio: detected }, { silent: true });
+                                        }
+                                      }
+                                    }}
+                                  />
+                                  <span
+                                    className="banner-focal-pin"
+                                    style={{ left: `${bn.fx}%`, top: `${bn.fy}%` }}
+                                    aria-hidden="true"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="banner-focal-col">
+                              <div className="banner-focal-caption">
+                                <span>{L('名片画框实效预览', 'Card Frame Preview')}</span>
+                                <span>{bnPreviewRatio.toFixed(1)}:1</span>
+                              </div>
+                              <div className="banner-preview-card">
+                                <div
+                                  className="banner-preview-frame"
+                                  style={{ aspectRatio: String(bnPreviewRatio) }}
+                                >
+                                  <img
+                                    src={bnPreviewSrc}
+                                    alt=""
+                                    className="banner-preview-img"
+                                    style={{ objectPosition: `${bn.fx}% ${bn.fy}%` }}
+                                    referrerPolicy="no-referrer"
+                                  />
+                                </div>
+                                <div className="banner-preview-stub" aria-hidden="true">
+                                  <span className="banner-preview-avatar" />
+                                  <div className="banner-preview-lines">
+                                    <span />
+                                    <span />
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="banner-focal-presets">
+                            {[
+                              { label: L('护人头（默认）', 'Portrait (Default)'), fx: 50, fy: 30 },
+                              { label: L('靠顶', 'Top'), fx: 50, fy: 15 },
+                              { label: L('居中', 'Center'), fx: 50, fy: 50 },
+                            ].map((preset) => {
+                              const active = bn.fx === preset.fx && bn.fy === preset.fy;
+                              return (
+                                <button
+                                  key={preset.label}
+                                  type="button"
+                                  className={`pill ${active ? 'rose' : ''}`}
+                                  style={{ cursor: 'pointer', fontSize: 11, padding: '3px 9px' }}
+                                  onClick={() => updateBanner({ fx: preset.fx, fy: preset.fy })}
+                                >
+                                  {preset.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="field-hint" style={{ marginTop: 8 }}>
+                        {L(
+                          '开启横幅后自动隐藏原「个人名片」侧栏并全宽平铺文案与按钮，右上角保留徽章；自动锁定 2.5:1～3.4:1 画幅防裁头，点击可看原图。',
+                          'Enabling a banner switches the card to full-width layout with the emblem in the header (hiding the stub label), locks 2.5:1–3.4:1 framing, and opens full image on tap.'
+                        )}
+                      </div>
                     </div>
 
                     <div className="field-label" style={{ marginTop: 16, marginBottom: 8 }}>
