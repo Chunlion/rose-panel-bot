@@ -95,7 +95,7 @@ export function buildBotCommandSets(cfg = {}) {
   const adminPrivateCommands = [
     ...privateCommands,
     { command: 'set', description: '设动态贴纸徽章（跟贴纸链接或直接发贴纸）' },
-    { command: 'setbanner', description: '设名片顶部图片签名栏（回复图片或直接发图）' },
+    { command: 'settop', description: '设名片顶部图片签名横幅（回复图片或直接发图）' },
     { command: 'setbg', description: '设面板背景壁纸（回复图片或直接发图）' },
     { command: 'add', description: '添加表情包看图验证题（发贴纸再贴题目）' },
     { command: 'resetbadge', description: '恢复默认玫瑰票根徽章' },
@@ -113,6 +113,8 @@ export function buildBotCommandSets(cfg = {}) {
   return { privateCommands, groupCommands, adminPrivateCommands, supergroupAdminCommands };
 }
 export const WEBHOOK_UPDATES_REV = '1';
+export const BOT_COMMANDS_REV = '2';
+export const BOT_COMMANDS_REV_KEY = 'bot:commands_rev';
 export const VISITOR_REACTION_LIMIT_PER_MIN = 10;
 export const PROBATION_NOTIFY_COOLDOWN_SECONDS = 600;
 
@@ -749,7 +751,7 @@ async function applyCapturedBanner(env, requestOrigin, chatId, captured) {
       `🎀 <b>名片顶部图片签名栏已生效！</b>`,
       ``,
       `• 已自动按人像友好焦点（偏上防裁头）适配外屏、分屏与宽屏比例。`,
-      `• 可在小程序 <b>⚙️ 设置 → 名片与外观</b> 里轻点图片微调焦点位置，或发 <code>/setbanner clear</code> 关闭。`,
+      `• 可在小程序 <b>⚙️ 设置 → 名片与外观</b> 里轻点图片微调焦点位置，或发 <code>/settop clear</code> 关闭。`,
     ].join('\n'),
     parse_mode: 'HTML',
     reply_markup: {
@@ -2996,10 +2998,10 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
     const isAdmin = await isUserAdmin(env, msg.from.id, tgCall);
     const inboxMode = await resolveInboxMode(env, supergroupId);
 
-    // Admin custom profile banner command (`/setbanner`, `/setbanner clear|off`, or photo with caption `/setbanner`)
-    // Evaluated BEFORE DM-push reply relay & music capture so `/setbanner` is never forwarded to visitors.
-    const setBannerCmd =
-      parsed?.cmd === 'setbanner' ? parsed : captionParsed?.cmd === 'setbanner' ? captionParsed : null;
+    // Admin custom profile banner command (`/settop`, alias `/setbanner`, `/settop clear|off`, or photo with caption)
+    // Evaluated BEFORE DM-push reply relay & music capture so `/settop` is never forwarded to visitors.
+    const isBannerCmd = (p) => p?.cmd === 'settop' || p?.cmd === 'setbanner';
+    const setBannerCmd = isBannerCmd(parsed) ? parsed : isBannerCmd(captionParsed) ? captionParsed : null;
     if (isAdmin && setBannerCmd) {
       const arg = String(setBannerCmd.args || '').trim().toLowerCase();
       if (arg === 'clear' || arg === 'off' || arg === 'reset') {
@@ -3040,12 +3042,12 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
       await tgCall(env, 'sendMessage', {
         chat_id: msg.chat.id,
         text: [
-          `🎀 <b>设置名片顶部图片签名栏（5 分钟内有效）</b>`,
+          `🎀 <b>设置名片顶部图片签名横幅（5 分钟内有效）</b>`,
           ``,
           `请直接发送一张 <b>横幅/三联拼图照片</b> 给我（推荐直接发普通照片，首屏加载最快、画质清晰）；`,
           `也支持发送 <b>≤ 2 MB</b> 的 JPG / PNG / WebP / AVIF 原图文件。`,
           ``,
-          `<i>💡 也可回复任意图片发 <code>/setbanner</code>，或发 <code>/setbanner clear</code> 关闭，<code>/cancel</code> 取消。</i>`,
+          `<i>💡 也可回复任意图片发 <code>/settop</code>，或发 <code>/settop clear</code> 关闭，<code>/cancel</code> 取消。</i>`,
         ].join('\n'),
         parse_mode: 'HTML',
       });
@@ -3139,6 +3141,7 @@ export async function handleTelegramUpdate(update, env, requestOrigin) {
           `3. 你收藏的 <b>TG 自定义表情（Custom Emoji）</b>`,
           ``,
           `<i>也可以直接一步发：<code>/set https://t.me/addstickers/贴纸包名</code></i>`,
+          `<i>💡 设名片顶部图片横幅请用 <code>/settop</code>，设背景壁纸请用 <code>/setbg</code>。</i>`,
         ].join('\n'),
         parse_mode: 'HTML',
       });
@@ -3724,6 +3727,35 @@ export async function resolveBotUsername(env, config = null) {
  * existing deployments to re-run `/setup`. Strictly refuses to call `setWebhook` when
  * `WEBHOOK_SECRET` is unset so secret_token verification is never accidentally dropped.
  */
+/**
+ * One-time background sync of the admin private slash-command menu when new commands (e.g. /settop)
+ * ship in an upgrade so existing deployments don't have to re-run `/setup`.
+ */
+export async function ensureAdminCommandsSynced(env, config = null) {
+  if (!env?.BOT_TOKEN || !env?.TOPIC_MAP) return { skipped: true, reason: 'missing_env' };
+  const rev = await env.TOPIC_MAP.get(BOT_COMMANDS_REV_KEY).catch(() => null);
+  if (rev === BOT_COMMANDS_REV) {
+    return { skipped: true, reason: 'already_synced' };
+  }
+  const cfg = config || (await loadPanelConfig(env));
+  const { adminPrivateCommands } = buildBotCommandSets(cfg);
+  const adminIdSet = parseAdminIds(env);
+  if (adminIdSet.size === 0) return { skipped: true, reason: 'no_admin_ids' };
+  let okCount = 0;
+  for (const adminId of adminIdSet) {
+    const r = await tgCall(env, 'setMyCommands', {
+      commands: adminPrivateCommands,
+      scope: { type: 'chat', chat_id: Number(adminId) },
+    }).catch(() => null);
+    if (r?.ok) okCount += 1;
+  }
+  if (okCount > 0) {
+    await env.TOPIC_MAP.put(BOT_COMMANDS_REV_KEY, BOT_COMMANDS_REV).catch(() => {});
+    return { ok: true, updated: true, count: okCount };
+  }
+  return { ok: false, updated: false };
+}
+
 export async function ensureWebhookReactionSubscription(env) {
   if (!env?.BOT_TOKEN || !env?.TOPIC_MAP) return { skipped: true, reason: 'missing_env' };
   const rev = await env.TOPIC_MAP.get(WEBHOOK_UPDATES_REV_KEY).catch(() => null);
@@ -3818,6 +3850,9 @@ export async function syncTelegramBotSurface(env, requestOrigin, config = null, 
       scope: { type: 'chat', chat_id: Number(adminId) },
     }).catch((e) => ({ adminId, error: e.message }));
     results.adminPrivateCommands.push({ adminId, ok: Boolean(r?.ok), error: r?.error });
+  }
+  if (env?.TOPIC_MAP && results.adminPrivateCommands.some((item) => item.ok)) {
+    await env.TOPIC_MAP.put(BOT_COMMANDS_REV_KEY, BOT_COMMANDS_REV).catch(() => {});
   }
 
   // 4. Sync bottom-left chat menu button (`个人面板` WebApp vs clean `default` command menu)

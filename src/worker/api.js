@@ -12,6 +12,7 @@ import {
   WEBHOOK_UPDATES_REV,
   WEBHOOK_UPDATES_REV_KEY,
   checkRateLimit,
+  ensureAdminCommandsSynced,
   ensureWebhookReactionSubscription,
   initiateChatFromMiniApp,
   resolveBotUsername,
@@ -1074,14 +1075,15 @@ export async function handleApiRequest(request, env, url, ctx = null) {
       });
 
       // Sync Telegram description, menu button & commands when Bot-surface fields changed;
-      // otherwise still run one-time reaction Webhook upgrade if WEBHOOK_SECRET is configured.
+      // otherwise run one-time admin slash-command menu sync & reaction Webhook upgrade.
       if (env.BOT_TOKEN && /^https:\/\//i.test(url.origin)) {
         const bgWork =
           prevSurfaceSig !== nextSurfaceSig
             ? syncTelegramBotSurface(env, url.origin, saved, { persistUsername: false }).catch(() => {})
-            : env.WEBHOOK_SECRET
-              ? ensureWebhookReactionSubscription(env).catch(() => {})
-              : null;
+            : Promise.all([
+                ensureAdminCommandsSynced(env, saved).catch(() => {}),
+                env.WEBHOOK_SECRET ? ensureWebhookReactionSubscription(env).catch(() => {}) : null,
+              ]);
         if (bgWork) {
           if (ctx?.waitUntil) {
             ctx.waitUntil(bgWork);

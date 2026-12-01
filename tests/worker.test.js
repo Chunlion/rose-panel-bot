@@ -9737,7 +9737,7 @@ describe('Pre-release hygiene: unified command menus, dead config removal & stat
       'start',
       'panel',
       'set',
-      'setbanner',
+      'settop',
       'setbg',
       'add',
       'resetbadge',
@@ -13173,7 +13173,7 @@ describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & 
 
     try {
       const commands = buildBotCommandSets({});
-      expect(commands.adminPrivateCommands.some((c) => c.command === 'setbanner')).toBe(true);
+      expect(commands.adminPrivateCommands.some((c) => c.command === 'settop')).toBe(true);
 
       const sendUpdate = (message) =>
         worker.fetch(
@@ -13188,13 +13188,13 @@ describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & 
           env
         );
 
-      // Entering /setbanner clears await_wallpaper so wait states stay mutually exclusive
+      // Entering /settop clears await_wallpaper so wait states stay mutually exclusive
       await kv.put('await_wallpaper:999', '1');
       await sendUpdate({
         message_id: 201,
         chat: { id: 999, type: 'private' },
         from: { id: 999, is_bot: false, first_name: 'Owner' },
-        text: '/setbanner',
+        text: '/settop',
       });
       expect(await kv.get('await_banner:999')).toBe('1');
       expect(await kv.get('await_wallpaper:999')).toBeNull();
@@ -13251,18 +13251,27 @@ describe('Custom Wallpaper (/setbg, server-owned fileId, /api/wallpaper proxy & 
       expect(redirRes.headers.get('Location')).toBe(`/api/banner?id=${bnId}&v=${bnVer}`);
       expect(getFileCalls).toBe(1);
 
-      // /setbanner clear disables and removes the banner
+      // /settop clear (and legacy alias /setbanner clear) disables and removes the banner
       await sendUpdate({
         message_id: 204,
         chat: { id: 999, type: 'private' },
         from: { id: 999, is_bot: false, first_name: 'Owner' },
-        text: '/setbanner clear',
+        text: '/settop clear',
       });
       const cleared = await loadBannerConfigFast(env);
       expect(cleared.mode).toBe('off');
       expect(cleared.files).toEqual([]);
       const goneRes = await worker.fetch(new Request(`https://panel.test/api/banner?id=${bnId}&v=${bnVer}`), env);
       expect(goneRes.status).toBe(404);
+
+      // Backward-compatible /setbanner alias still enters wait mode
+      await sendUpdate({
+        message_id: 205,
+        chat: { id: 999, type: 'private' },
+        from: { id: 999, is_bot: false, first_name: 'Owner' },
+        text: '/setbanner',
+      });
+      expect(await kv.get('await_banner:999')).toBe('1');
     } finally {
       globalThis.fetch = origFetch;
       clearWallpaperFilePathCache();

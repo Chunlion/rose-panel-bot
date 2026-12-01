@@ -1893,27 +1893,27 @@ export default function SettingsDrawer({
                           aria-pressed={bn.mode === 'telegram'}
                           title={
                             bn.hasFile
-                              ? L('使用通过 /setbanner 上传的 Telegram 图片', 'Use Telegram image uploaded via /setbanner')
-                              : L('请先在机器人私聊发送 /setbanner 上传一张图片', 'Send /setbanner in Bot DM first to upload an image')
+                              ? L('使用通过 /settop 上传的 Telegram 图片', 'Use Telegram image uploaded via /settop')
+                              : L('请先在机器人私聊发送 /settop 上传一张图片', 'Send /settop in Bot DM first to upload an image')
                           }
                           onClick={() => updateBanner({ mode: 'telegram', clearFile: false })}
                         >
-                          {bn.mode === 'telegram' ? '✓ ' : ''}{L('TG 发图 (/setbanner)', 'TG Photo (/setbanner)')}
+                          {bn.mode === 'telegram' ? '✓ ' : ''}{L('TG 发图 (/settop)', 'TG Photo (/settop)')}
                         </button>
                       </div>
 
                       {!bn.hasFile && (
                         <div className="field-hint" style={{ marginBottom: 8 }}>
                           {L(
-                            '想免图床直接换名片签名栏？在机器人私聊发 /setbanner 并发送横幅或三联拼图照片即可。',
-                            'Want zero-host uploads? Send /setbanner with a horizontal photo or collage in Bot DM.'
+                            '想免图床直接换名片签名栏？在机器人私聊发 /settop 并发送横幅或三联拼图照片即可。',
+                            'Want zero-host uploads? Send /settop with a horizontal photo or collage in Bot DM.'
                           )}
                         </div>
                       )}
 
                       {bn.mode === 'off' && bn.hasFile && (
                         <div className="wallpaper-saved-row">
-                          <span>{L('已保留 /setbanner 上传的横幅，切回「TG 发图」即可复用', 'Uploaded /setbanner image kept; switch back anytime')}</span>
+                          <span>{L('已保留 /settop 上传的横幅，切回「TG 发图」即可复用', 'Uploaded /settop image kept; switch back anytime')}</span>
                           <button
                             type="button"
                             className="btn btn-soft btn-sm"
@@ -1947,7 +1947,7 @@ export default function SettingsDrawer({
                               {L('已保存 Telegram 名片签名横幅', 'Telegram Profile Banner Saved')}
                             </div>
                             <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                              {L('私聊机器人再发 /setbanner 可直接替换图片', 'Send /setbanner in Bot DM to replace')}
+                              {L('私聊机器人再发 /settop 可直接替换图片', 'Send /settop in Bot DM to replace')}
                             </div>
                           </div>
                           <button
