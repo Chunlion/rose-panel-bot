@@ -2113,6 +2113,119 @@ span.latency-slot {
   gap: 6px;
 }
 
+/* Prominent spotlight card for Profile Top Image Banner in Settings */
+.banner-spotlight-card {
+  border: 1.5px solid color-mix(in srgb, var(--accent) 46%, var(--border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 11%, var(--bg-elevated)) 0%,
+    color-mix(in srgb, var(--accent) 4%, var(--bg-elevated)) 62%,
+    var(--bg-elevated) 100%
+  );
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.banner-spotlight-head {
+  align-items: center;
+  gap: 10px;
+}
+
+.banner-spotlight-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.banner-spotlight-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: linear-gradient(
+    135deg,
+    var(--accent) 0%,
+    color-mix(in srgb, var(--accent) 76%, var(--accent-grad-from)) 100%
+  );
+  color: var(--on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(var(--accent-rgb), 0.3);
+}
+
+.banner-spotlight-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+
+.banner-spotlight-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.banner-spotlight-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--accent);
+  color: var(--on-accent);
+  letter-spacing: 0.01em;
+}
+
+.banner-spotlight-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.banner-spotlight-mini {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 54px;
+  margin-top: 10px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  cursor: pointer;
+}
+
+.banner-spotlight-mini-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.banner-spotlight-mini-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(18, 14, 20, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
 /* Clickable copyable UID button inside Blocked Logs modal */
 button.blocked-log-uid.copyable {
   border: none;

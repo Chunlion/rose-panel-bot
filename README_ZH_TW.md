@@ -5,7 +5,7 @@
 **免建群即可收發私訊、在面板裡直接聊天傳圖的防廣告 Telegram 機器人。**  
 支援手機 / 摺疊螢幕 / iPad / 桌面全端雙欄 · 0.2 秒啟動個人面板 · Cloudflare Workers 免費部署。
 
-✨ **[v2.5.0](CHANGELOG.md) 自訂隨機桌布 · Komari 帳單與 12 格延遲波動條 · 已攔截明細 · 免 TG 會員簡介文案指南**
+✨ **[v2.6.0](CHANGELOG.md) `/settop` 頂部圖片簽名橫幅 · 首則外鏈靜默攔截與 30 天可恢復攔截箱 · D1 本地 AI 自學習 · 站長 API 額度看板**
 
 [![最新版本](https://img.shields.io/github/v/release/mango0114/rose-panel-bot?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=A32952)](https://github.com/mango0114/rose-panel-bot/releases/latest)
 [![Stars](https://img.shields.io/github/stars/mango0114/rose-panel-bot?label=Stars&logo=github&logoColor=white&labelColor=2E3136&color=E56B92)](https://github.com/mango0114/rose-panel-bot/stargazers)

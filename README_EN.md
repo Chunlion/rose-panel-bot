@@ -5,7 +5,7 @@
 **Zero-group anti-spam Telegram PM bot where you chat, view stickers, and send photos right inside a 0.2s personal panel.**  
 Responsive dual-column layout across phones, foldables, iPad, and desktop — hosted free on Cloudflare Workers.
 
-✨ **[v2.5.0](CHANGELOG.md) Custom Random Wallpapers · Komari Billing & 12-Slot Ping Heatmap · Blocked Logs · Zero-Premium Bio Guide**
+✨ **[v2.6.0](CHANGELOG.md) `/settop` Profile Image Banner · Silent 1st-Link Hold & 30d Recovery · Local D1 AI Self-Learning · Owner API Quota Board**
 
 [![Latest Release](https://img.shields.io/github/v/release/mango0114/rose-panel-bot?label=Release&logo=github&logoColor=white&labelColor=2E3136&color=A32952)](https://github.com/mango0114/rose-panel-bot/releases/latest)
 [![Stars](https://img.shields.io/github/stars/mango0114/rose-panel-bot?label=Stars&logo=github&logoColor=white&labelColor=2E3136&color=E56B92)](https://github.com/mango0114/rose-panel-bot/stargazers)
