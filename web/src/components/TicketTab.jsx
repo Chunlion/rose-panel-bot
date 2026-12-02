@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import AchievementBadgeIcon from './AchievementBadges.jsx';
+import { CommentSignatureCard, CommentSignatureSheet } from './CommentSignatureCard.jsx';
 import { Avatar, StubEmblem, TicketEmblem } from './Emblems.jsx';
 import LaunchGuideCard from './LaunchGuideCard.jsx';
 import PetTurntableCard from './PetTurntableCard.jsx';
@@ -76,6 +77,7 @@ function TicketTab({
   checkinLoading,
   daylightPos = 1,
   bannerConfig = null,
+  commentConfig = null,
   petConfig = null,
   petMigration = null,
   player = null,
@@ -155,6 +157,7 @@ function TicketTab({
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
   const [statusSaving, setStatusSaving] = useState(false);
   const [statusInitial, setStatusInitial] = useState(null);
+  const [commentSheetOpen, setCommentSheetOpen] = useState(false);
   const [bannerLoadedSrc, setBannerLoadedSrc] = useState('');
   const [bannerFailedSrc, setBannerFailedSrc] = useState('');
   const [bannerDetectedRatio, setBannerDetectedRatio] = useState(null);
@@ -162,6 +165,11 @@ function TicketTab({
   const bannerImgRef = useRef(null);
 
   const effectiveBanner = bannerConfig ?? config?.ui?.banner ?? null;
+  const effectiveComment = commentConfig ?? config?.ui?.comment ?? null;
+  const showCommentSignature = Boolean(
+    effectiveComment?.enabled &&
+      (String(effectiveComment?.top?.text || '').trim() || String(effectiveComment?.reply?.text || '').trim())
+  );
   const bannerSrc = effectiveBanner?.enabled && effectiveBanner?.src ? String(effectiveBanner.src) : '';
   const bannerFx = Number.isFinite(Number(effectiveBanner?.fx))
     ? Math.min(Math.max(Math.round(Number(effectiveBanner.fx)), 0), 100)
@@ -1308,6 +1316,18 @@ function TicketTab({
           </div>
         </div>
 
+        {showCommentSignature && (
+          <CommentSignatureCard
+            comment={effectiveComment}
+            avatarSrc={ownerAvatarSrc}
+            fallbackName={cardTitle}
+            isAdmin={isAdmin}
+            onEdit={() => setCommentSheetOpen(true)}
+            onReplyPm={openBotPm}
+            onToast={onToast}
+          />
+        )}
+
         {renderMusicCard()}
           </div>
           {(isAdmin || showProfilePetCard) && (
@@ -1321,6 +1341,17 @@ function TicketTab({
         {renderPoweredBy()}
         {renderShareSheet()}
         {renderGetSameModal()}
+        {isAdmin && (
+          <CommentSignatureSheet
+            open={commentSheetOpen}
+            initialComment={adminConfig?.ui?.comment ?? effectiveComment}
+            avatarSrc={ownerAvatarSrc}
+            fallbackName={cardTitle}
+            onClose={() => setCommentSheetOpen(false)}
+            onSaved={onStatusUpdated}
+            onToast={onToast}
+          />
+        )}
 
         {/* Levels Sheet */}
         {showLevels && (
@@ -1542,6 +1573,18 @@ function TicketTab({
         )}
       </div>
 
+      {showCommentSignature && (
+        <CommentSignatureCard
+          comment={effectiveComment}
+          avatarSrc={ownerAvatarSrc}
+          fallbackName={cardTitle}
+          isAdmin={isAdmin}
+          onEdit={() => setCommentSheetOpen(true)}
+          onReplyPm={openBotPm}
+          onToast={onToast}
+        />
+      )}
+
       {profile.notice && (
         <div
           className="card"
@@ -1631,6 +1674,17 @@ function TicketTab({
       {renderVisitCounter()}
       {renderPoweredBy()}
       {renderStatusSheet()}
+      {isAdmin && (
+        <CommentSignatureSheet
+          open={commentSheetOpen}
+          initialComment={adminConfig?.ui?.comment ?? effectiveComment}
+          avatarSrc={ownerAvatarSrc}
+          fallbackName={cardTitle}
+          onClose={() => setCommentSheetOpen(false)}
+          onSaved={onStatusUpdated}
+          onToast={onToast}
+        />
+      )}
       {renderShareSheet()}
       {renderGetSameModal()}
       {renderBannerLightbox()}
