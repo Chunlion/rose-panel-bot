@@ -1399,8 +1399,32 @@ function TicketTab({
 
   // --- Mode A: Clean Personal Card Ticket Stub (Default for @Rose202_bot) ---
   const hasSecondaryCards = Boolean(
-    (profile.socials?.length || 0) > 0 || musicTracks.length > 0 || etiquetteLines.length > 0
+    (profile.socials?.length || 0) > 0 ||
+      musicTracks.length > 0 ||
+      showProfilePetCard ||
+      etiquetteLines.length > 0
   );
+
+  const renderEtiquetteCard = () =>
+    etiquetteLines.length > 0 ? (
+      <div className="card">
+        <div className="card-header" style={{ marginBottom: 10 }}>
+          <span className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <HeartHandshake size={15} color="var(--accent)" />
+            {displayNoteTitle}
+          </span>
+        </div>
+
+        <div className="etiquette-list">
+          {etiquetteLines.map((line, i) => (
+            <div className="etiquette-item" key={i}>
+              <span className="etiquette-num">{i + 1}</span>
+              <span>{line}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    ) : null;
 
   const renderBannerLightbox = () =>
     bannerLightboxOpen &&
@@ -1639,34 +1663,16 @@ function TicketTab({
       {/* Music Playlist Card (Auto-hidden when empty or disabled) */}
       {renderMusicCard()}
 
-      {/* Contact Etiquette Card (Visible to everyone when filled) */}
-      {etiquetteLines.length > 0 && (
-        <div className="card">
-          <div className="card-header" style={{ marginBottom: 10 }}>
-            <span className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <HeartHandshake size={15} color="var(--accent)" />
-              {displayNoteTitle}
-            </span>
-          </div>
-
-          <div className="etiquette-list">
-            {etiquetteLines.map((line, i) => (
-              <div className="etiquette-item" key={i}>
-                <span className="etiquette-num">{i + 1}</span>
-                <span>{line}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Place Vinyl Turntable / Pet directly under Playlist so it's visible above the fold; fall back to Etiquette when absent */}
+      {showProfilePetCard ? renderProfilePetCard() : renderEtiquetteCard()}
         </div>
       )}
 
-      {/* Admin-only single-line protection / pending-review status strip + Pet / Turntable companion */}
-      {(isAdmin || showProfilePetCard) && (
+      {/* Admin-only protection status strip + Etiquette (tucked cleanly below the fold when Turntable occupies the right slot) */}
+      {(isAdmin || (showProfilePetCard && etiquetteLines.length > 0)) && (
         <div className="ticket-col-admin">
           {renderAdminStatusStrip()}
-          {renderProfilePetCard()}
+          {showProfilePetCard ? renderEtiquetteCard() : null}
         </div>
       )}
       </div>
