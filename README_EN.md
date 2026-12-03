@@ -1,11 +1,11 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="RosePanel Bot Banner" width="100%" />
+<img src="docs/assets/banner-en.webp" alt="RosePanel Bot Banner" width="100%" />
 
 **Zero-group anti-spam Telegram PM bot where you chat, view stickers, and send photos right inside a 0.2s personal panel.**  
 Responsive dual-column layout across phones, foldables, iPad, and desktop — hosted free on Cloudflare Workers.
 
-✨ **v2.4.0 Bilingual Chinese / English UI · iOS / Android Narrow-Screen Polish · Zero-Key Curve-Drag Verification · Foldable / iPad Dual-Column**
+✨ **[v2.6.1](CHANGELOG.md) `/settop` Profile Banner · Comment-Reply Signature · Silent 1st-Link Hold & Local D1 AI Learner · Owner API Quota Board**
 
 [![Latest Release](https://img.shields.io/github/v/release/mango0114/rose-panel-bot?label=Release&logo=github&logoColor=white&labelColor=2E3136&color=A32952)](https://github.com/mango0114/rose-panel-bot/releases/latest)
 [![Stars](https://img.shields.io/github/stars/mango0114/rose-panel-bot?label=Stars&logo=github&logoColor=white&labelColor=2E3136&color=E56B92)](https://github.com/mango0114/rose-panel-bot/stargazers)
@@ -21,7 +21,7 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 
 [🇨🇳 简体中文](README.md) · [🇭🇰 繁體中文](README_ZH_TW.md) · **🇺🇸 English**
 
-[Quick Deploy](#deploy) · [Beginner Guide (ZH)](docs/SETUP_GUIDE.md) · [Live Demo](https://t.me/Rose202_bot) · [Upgrade](#upgrade) · [FAQ](#faq) · ❤️ [**Sponsors**](#sponsor)
+[Quick Deploy](#deploy) · [Beginner Guide (ZH)](docs/SETUP_GUIDE.md) · [Live Demo](https://t.me/Rose202_bot) · [Upgrade](#upgrade) · [Changelog](CHANGELOG.md) · [FAQ](#faq) · ❤️ [**Sponsors**](#sponsor)
 
 </div>
 
@@ -30,35 +30,33 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 
 ---
 
-<a id="whats-new"></a>
-## <img src="docs/assets/stickers/sparkle.webp" width="22" height="22" align="absmiddle" /> What's New in v2.4.0
-
-- **Full Bilingual Chinese / English Mini App UI**: Covers Card/Pass, Sites, Probe, Visitors, Leaderboard, Settings, Modals, Share Poster, and 0ms Splash. Pick **Auto (Telegram / System)**, **简体中文**, or **English** at the top of Settings with live preview, while visitors can switch locally anytime via the top-bar `EN / 中` button; unmodified built-in defaults auto-translate while custom owner copy stays untouched.
-- **iOS & Android Narrow-Screen (360px) Polish**: Added overflow/truncation guards across the top bar, compact music pill, 4-column badge wall, and admin stat cards for compact Android & iOS viewports, plus synchronous first-paint `data-lang` initialization.
-- **Atomic Inline CAPTCHA Locks & KV Flood Protection (v2.3.1)**: Step-nonce locks on inline verification callbacks, cooldown deduplication + atomic D1 counters for blocked-keyword floods, and tightened `/api/sticker` & `/api/avatar` auth.
-- **Self-Hosted Zero-Key Curve-Drag Verification (v2.3.0)**: Workers-rendered broken-curve PNG challenge with server-only target coordinates and touch thumb-lift — auto-escalates high-risk spam even without Cloudflare Turnstile keys.
-
-> See [CHANGELOG.md](CHANGELOG.md) for earlier releases.
-
----
-
 ## <img src="docs/assets/stickers/tulip.webp" width="22" height="22" align="absmiddle" /> What It Does
 
 | Feature | At a Glance |
 | :--- | :--- |
-| **🛡️ 5-Layer Anti-Spam + 5 Modes** | CAS blacklist, text de-obfuscation, Curve Drag / Sticker Quiz / Emoji / Quiz / Turnstile, probation review & edit guard |
+| **🛡️ 5-Layer Shield + Local D1 AI** | CAS blacklist, deep de-obfuscation, 5 verification modes (Curve Drag / Sticker Quiz / Emoji / Quiz / Turnstile), **silent 1st-message link holds, 30-day recovery inbox & zero-LLM local D1 self-learning** (never auto-bans; 3-FP auto circuit breaker) |
+| **🪪 `/settop` Banner & Comment Signature** | Full-width rounded profile photo banner with focal picker & lightbox, plus an optional **Douyin/Xiaohongshu-style comment-reply signature** (`✎` 2-second quick edit, interactive local `♡ +1`, "Reply" DM shortcut) |
 | **💬 Zero-Group PM & In-Panel Chat** | Push DMs straight to `ADMIN_IDS` or `/bind` a Forum Topic group; reply with photos & recall inside the panel (+400% faster on D1) |
-| **🎵 Forward-to-Playlist & Turntable** | Forward Telegram audio to auto-build your playlist; ≤20MB streams in-panel, >20MB lossless auto-routes to Bot DM |
-| **📡 Multi-Protocol Server Probe** | Komari (with per-line latency & packet loss), Nezha v1/v0, NodeGet & generic JSON with optional offline/load alerts |
-| **🌐 Public & Private Sites** | Personal links card with server-isolated owner-only private bookmarks, QR share posters, `src_` attribution & monthly visits |
-| **🎨 Dual-Column, Bilingual & 5 Themes** | Adapts from 360px iOS / Android phones to foldables (iPhone Duo), iPad & desktop; built-in EN / 中文 toggle, stepless daylight slider & optional pixel pets |
+| **🎵 Playlist & Above-the-Fold Turntable** | Forward Telegram audio to auto-build your playlist; ≤20MB streams in the right-column vinyl turntable, >20MB lossless auto-routes to Bot DM |
+| **📡 Multi-Probe & Owner API Quota** | Komari (billing, 12-slot ping heatmap & packet loss), Nezha v1/v0, NodeGet & generic JSON; optional owner-only **API Quota Board** (Fish Audio / DeepSeek / OpenRouter / New-API / manual credits) |
+| **🌐 Dual-Layer Sites · Wallpapers & Themes** | Public + server-isolated private bookmarks; adapts from phones to foldables, iPad & desktop with EN / 中文 toggle, `/setbg` random wallpapers & stepless daylight slider |
 | **🌸 Group Check-in & Badges (Optional)** | Off by default with zero overhead; toggle on for `/checkin` streaks, 7 tiers, 8 SVG enamel badges & leaderboard |
 
 ---
 
 ## <img src="docs/assets/stickers/mail.webp" width="24" height="24" align="absmiddle" /> Live Demos
 
-### 1 · In-Panel Direct Chat & Photo Sending
+### 1 · v2.6.1 Full Walkthrough: `/settop` Banner · Comment-Reply Signature · API Quota & 30-Day Recovery Inbox
+
+<div align="center">
+  <img src="docs/assets/demo-v26-highlights.webp" alt="v2.6.1 HD animated walkthrough: /settop banner, interactive comment-reply signature, owner-only API quota board, and 30-day recoverable blocked logs with local D1 AI" width="96%" />
+</div>
+
+- **Profile Top Banner & Comment-Reply Signature**: Send `/settop` (or paste a URL in Settings) for an inset rounded photo banner and balanced above-the-fold vinyl turntable; toggle on the witty comment-reply card to edit top/bottom lines in 2 seconds via `✎` right on your card.
+- **Silent 1st-Link Hold & Local D1 Self-Learning**: Stranger first-message links and multi-family promo blasts are held silently in a **30-day recoverable inbox** (zero group spam; 1-tap restore). Local D1 learns from your review decisions with zero external LLM APIs and never auto-bans.
+- **Owner-Only API Quota Board (Off by Default)**: Track Fish Audio, DeepSeek, OpenRouter, New-API gateways, and manual credits with 20-cell half-step bars—keys stay isolated in server-side `quota:keys` or `QUOTA_KEY_*` Worker Secrets, invisible to visitors.
+
+### 2 · In-Panel Direct Chat & Photo Sending
 
 <div align="center">
   <img src="docs/assets/demo-chat.webp" alt="In-panel direct visitor chat, photo uploads, and Forum Topic sync" width="94%" />
@@ -67,7 +65,7 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 - Open **💬 聊过** on any visitor card to read conversation bubbles, **send text or photos (JPG / PNG / WebP / GIF, ≤10 MB), view static/animated/video stickers, and 1-tap recall**; Cloudflare D1 boosts sync speed by 400%+ with unlimited pagination and full-history search.
 - **Zero-group out of the box**: set `ADMIN_IDS` for Bot DM push & quote-reply, or send `/bind` in a private Forum Topic supergroup for isolated topics with `/del` recall and bidirectional Emoji reactions.
 
-### 2 · First-Contact `/start` Sticker Verification
+### 3 · First-Contact `/start` Sticker Verification
 
 <div align="center">
   <img src="docs/assets/demo-verify.webp" alt="First-contact /start sticker quiz verification, reshuffle on wrong answer, and auto-reply" width="94%" />
@@ -76,7 +74,7 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 - Saving your welcome message automatically syncs to Telegram's pre-Start description box; send `/add` (or browse sticker packs in-panel) to turn any static/animated sticker into a visual quiz.
 - Wrong answers immediately reshuffle (protected by atomic step locks + honeypot cooldown), and verified visitors get 1–3650 days of direct PM access with busy/offline auto-reply and up to 50 keyword rules.
 
-### 3 · 0.2-Second Personal Panel & Stepless Day/Night Slider
+### 4 · 0.2-Second Personal Panel & Stepless Day/Night Slider
 
 <div align="center">
   <img src="docs/assets/demo-panel.webp" alt="RosePanel personal card, in-panel vinyl turntable, stepless day/night slider, and server probe" width="94%" />
@@ -85,7 +83,7 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 - **5 low-saturation porcelain themes** (`Rose Porcelain`, `Sea-Salt Blue`, `Celadon Bamboo`, `Dusk Lavender`, `Ink Mono`) with a frosted-glass bottom dock, draggable pixel bunny daylight slider, `/set` animated sticker emblems, 12 built-in status stickers, and 4 optional pixel pets (off by default).
 - Built-in **Komari / Nezha (v1·v0) / NodeGet / generic JSON** server probe and **Public / 🔒 Private** site bookmarks.
 
-### 4 · Zero-Command Audio Playlist & In-Panel Vinyl Turntable
+### 5 · Zero-Command Audio Playlist & In-Panel Vinyl Turntable
 
 <div align="center">
   <img src="docs/assets/demo-music.webp" alt="Forward Telegram audio to auto-build playlist with in-panel streaming and DM lossless fallback" width="94%" />
@@ -93,7 +91,7 @@ Responsive dual-column layout across phones, foldables, iPad, and desktop — ho
 
 - Forward any Telegram audio file (multi-select supported) to your Bot DM to build your **🎵 最近在听** playlist (auto-hidden when empty); ≤20MB streams across tabs in the mini turntable while >20MB lossless tracks auto-route to **🎧 私聊听** via zero-egress `sendAudio`.
 
-### 5 · Responsive Across Phones (iOS / Android), Foldables, iPad & Desktop + Bilingual UI
+### 6 · Responsive Across Phones (iOS / Android), Foldables, iPad & Desktop + Bilingual UI
 
 Adapts seamlessly from compact 360px iOS / Android screens to wide-screen foldables (iPhone Duo), iPad, and desktop — dual-column cards & Split View visitor chat on wide screens, with built-in Simplified Chinese / English UI (`Auto` + top-bar `EN / 中` toggle) and zero-overflow narrow-screen layouts.
 
@@ -102,10 +100,16 @@ Adapts seamlessly from compact 360px iOS / Android screens to wide-screen foldab
 </div>
 
 <details>
-<summary><b>📱 Expand Full Screenshot Gallery (Anti-Spam / Probe / Themes / Share Posters / Mobile 4-Tab)</b></summary>
+<summary><b>📱 Expand Full Screenshot Gallery (v2.6.1 Card & Comment / API Quota & Local AI / Probe / Themes / Mobile 4-Tab)</b></summary>
 
 <br />
 <div align="center">
+  <p><b>🖼️ v2.6.1 Card Upgrade: <code>/settop</code> Triptych Banner · Comment-Reply Signature & Above-the-Fold Turntable</b></p>
+  <img src="docs/assets/duo/duo-v26-card-comment.webp" alt="v2.6.1 Profile Top Banner, Interactive Comment-Reply Signature, Quick Edit Sheet, and Above-the-Fold Vinyl Turntable" width="96%" />
+  <br /><br />
+  <p><b>📊 v2.6.1 Owner Toolkit: Private API Quota Board · Silent 1st-Link Hold & 30-Day Recovery Inbox (Local D1 AI)</b></p>
+  <img src="docs/assets/duo/duo-v26-quota-ai.webp" alt="v2.6.1 Owner-Only API Quota Board and 30-Day Recoverable Blocked Logs with Local D1 AI Self-Learning" width="96%" />
+  <br /><br />
   <p><b>🛡️ Anti-Spam Suite: Sticker Quizzes · 5-Layer Shield · 6 Ad-Keyword Presets & Split View Chat</b></p>
   <img src="docs/assets/duo/duo-shield-all.webp" alt="Anti-Spam Suite: Sticker Quizzes, 5-Layer Shield, 6 Ad-Keyword Presets and Split View Chat" width="96%" />
   <br /><br />
@@ -218,6 +222,15 @@ Switch anytime inside **⚙️ Settings → 防骚扰验证** (or disable verifi
 
 <a id="faq"></a>
 ## <img src="docs/assets/stickers/ok.webp" width="22" height="22" align="absmiddle" /> FAQ
+
+<details>
+<summary><b>Free Telegram accounts can't block direct DMs — is this still useful without Premium?</b></summary>
+
+To be transparent: Telegram's "My Contacts & Premium Users only" DM lock does require Telegram Premium, so chatting loudly in public big groups on your main account can still attract group scrapers. Even without Premium, RosePanel is still genuinely useful:
+1. **Hide your main account from external scrapers**: clear your main `@username`, disable phone lookup & forwarded-message linking, and only share `@your_bot` publicly (forums, GitHub, blog, channels). Strangers must pass the 5-layer shield and two-way replies never expose your main UID or handle.
+2. **Zero-Premium placements**: `@your_bot` is natively clickable inside a free 70-char profile bio, and free accounts can also attach a 1-person Personal Channel for long intros & links (1-tap templates are built into **Share** and **⚙️ Settings → Welcome**).
+3. **Private console & auto-reply desk**: pin the bot for your Komari/Nezha probe dashboard (with billing & 12-slot ping heatmap), private bookmarks, audio playlist, and keyword auto-replies regardless of Premium status.
+</details>
 
 <details>
 <summary><b>Can I use it without creating a Telegram group?</b></summary>

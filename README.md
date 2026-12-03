@@ -1,11 +1,11 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="RosePanel Bot Banner" width="100%" />
+<img src="docs/assets/banner.webp" alt="RosePanel Bot Banner" width="100%" />
 
 **免建群即可收发私信、在面板里直接聊天发图的防广告 Telegram 机器人。**  
 支持手机 / 折叠屏 / iPad / 桌面全端双栏 · 0.2 秒启动个人面板 · Cloudflare Workers 免费部署。
 
-✨ **v2.4.0 面板中英双语界面 · iOS / Android 窄屏适配加固 · 本地免 Key 曲线缺口验证 · 折叠屏 / iPad 原生双栏**
+✨ **[v2.6.1](CHANGELOG.md) `/settop` 顶部图片横幅 · 神评楼中楼互动签名 · 首条外链静默拦截与本地 D1 AI 自学习 · 站长 API 额度看板**
 
 [![最新版本](https://img.shields.io/github/v/release/mango0114/rose-panel-bot?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&logo=github&logoColor=white&labelColor=2E3136&color=A32952)](https://github.com/mango0114/rose-panel-bot/releases/latest)
 [![Stars](https://img.shields.io/github/stars/mango0114/rose-panel-bot?label=Stars&logo=github&logoColor=white&labelColor=2E3136&color=E56B92)](https://github.com/mango0114/rose-panel-bot/stargazers)
@@ -21,7 +21,7 @@
 
 **🇨🇳 简体中文** · [🇭🇰 繁體中文](README_ZH_TW.md) · [🇺🇸 English](README_EN.md)
 
-[极简部署](#deploy) · [零基础教程](docs/SETUP_GUIDE.md) · [在线体验](https://t.me/Rose202_bot) · [老用户升级](#upgrade) · [常见问题](#faq) · ❤️ [**赞助支持**](#sponsor)
+[极简部署](#deploy) · [零基础教程](docs/SETUP_GUIDE.md) · [在线体验](https://t.me/Rose202_bot) · [老用户升级](#upgrade) · [更新日志](CHANGELOG.md) · [常见问题](#faq) · ❤️ [**赞助支持**](#sponsor)
 
 </div>
 
@@ -30,35 +30,33 @@
 
 ---
 
-<a id="whats-new"></a>
-## <img src="docs/assets/stickers/sparkle.webp" width="22" height="22" align="absmiddle" /> v2.4.0 最近更新
-
-- **全面板中英双语界面**：覆盖名片/票根、小站、探针、访客管理、榜单、设置抽屉、弹窗与分享海报；在「⚙️ 设置 → 名片与外观」顶部支持 **自动跟随 Telegram/系统 / 简体中文 / English** 三档切换并实时预览，顶栏新增 `EN / 中` 快捷按钮供访客随时本地切换；未改动的内置默认文案自动双语化，站长自定义文案原样保留。
-- **iOS / Android 窄屏（360px）排版适配加固**：针对安卓小屏与 iPhone SE 补齐英文防挤爆与截断保护（顶栏音乐胶囊自动收缩、4 列成就徽章与待办统计格零溢出），首帧同步写入 `data-lang` 防闪烁。
-- **内联验证防并发 & 防刷爆免费 KV（v2.3.1）**：Emoji / 常识题 / 贴纸题库回调接入原子步骤锁与计数，重复屏蔽词刷屏冷却去重 + D1 原子计数，收紧 `/api/sticker` 与 `/api/avatar` 权限。
-- **本地免 Key 曲线缺口验证（v2.3.0）**：Workers 本地生成多折缺口曲线 PNG（坐标不下发前端、触屏自动上浮避拇指），未配 CF Turnstile 密钥时高危广告也会自动升级至此验证。
-
-> 更早版本与完整记录见 [更新日志 (CHANGELOG.md)](CHANGELOG.md)。
-
----
-
 ## <img src="docs/assets/stickers/tulip.webp" width="22" height="22" align="absmiddle" /> 能做什么
 
 | 能力 | 一句话看懂 |
 | :--- | :--- |
-| **🛡️ 五层防广告 + 5 种验证** | CAS 黑名单、文本去混淆、曲线缺口拖拽 / 表情包题 / Emoji / 常识 / Turnstile、观察期审核与防编辑偷改 |
+| **🛡️ 五层护盾 + 本地 D1 自学习** | CAS 黑名单、深度去混淆、5 种验证（含自托管曲线拖拽 / 表情包题）、**陌生人首条外链静默拦截、30 天可恢复拦截箱与零外部大模型本地 D1 自学习**（永不擅自拉黑，连续误拦 3 次自动熔断） |
+| **🪪 顶部图片横幅 & 神评楼中楼** | `/settop` 设全宽内嵌圆角横幅（支持三联图与人像焦点调节）；可选抖音/小红书风 **神评楼中楼互动签名**（点 `✎` 2 秒改上下两句、访客可点 `♡ +1`、点回复直达私聊） |
 | **💬 免建群私聊 & 面板直聊** | 填好 `ADMIN_IDS` 就能 Bot 私聊直推回复，高频用户可 `/bind` 切话题群；面板内直接聊天发图撤回，接 D1 提速 400%+ |
-| **🎵 零指令随身歌单 & 留声机** | 转发任意 TG 音频给机器人自动成歌单；≤20MB 站内迷你黑胶跨页播，超 20MB 无损自动切私聊原音质 |
-| **📡 多协议探针 & 告警** | 支持 Komari（含各线路延迟与丢包）、哪吒 v1/v0、NodeGet 与通用 JSON，可选掉线与高负载告警 |
-| **🌐 公开 / 私密双层小站** | 名片附带个人导航页，私密书签服务端严格隔离仅站长可见；附二维码海报、`src_` 渠道追踪与月访客数 |
-| **🎨 全端双栏 · 双语 & 5 套主题** | 适配 iOS / Android 窄屏、iPhone Duo 折叠屏、iPad 与桌面宽屏；内置中英双语切换、顶栏昼夜调光与可选像素小宠物 |
+| **🎵 随身歌单 & 首屏黑胶留声机** | 转发任意 TG 音频给机器人自动成歌单；≤20MB 在右栏首屏迷你黑胶跨页播，超 20MB 无损自动切私聊原音质 |
+| **📡 多协议探针 & 站长 API 额度** | 支持 Komari（含账单、12 格延迟波动条与丢包）、哪吒 v1/v0、NodeGet 与通用 JSON；内置默认关闭、仅站长可见的 **API 额度看板**（Fish Audio / DeepSeek / OpenRouter / New-API / 手动记账） |
+| **🌐 双层小站 · 壁纸 & 5 套主题** | 公开 / 私密双层导航书签；适配手机 / 折叠屏 / iPad / 桌面宽屏，内置中英双语、`/setbg` 随机壁纸、顶栏昼夜滑块与可选像素小宠物 |
 | **🌸 群签到积分与徽章（可选）** | 默认关闭零负担；开启后支持群内 `/checkin` 连续签到、7 阶等级、8 枚矢量珐琅徽章与排行榜 |
 
 ---
 
 ## <img src="docs/assets/stickers/mail.webp" width="24" height="24" align="absmiddle" /> 核心功能动态演示
 
-### 1 · 面板内直接聊天与手机相册选图发图
+### 1 · v2.6.1 全景演示：顶部图片横幅 · 神评楼中楼 · API 额度看板 & 30 天拦截箱
+
+<div align="center">
+  <img src="docs/assets/demo-v26-highlights.webp" alt="v2.6.1 超清动态演示：/settop 顶部三联横幅、神评楼中楼点赞与快捷改词、站长 API 额度看板与 30 天可恢复拦截箱" width="96%" />
+</div>
+
+- **名片顶部横幅 & 神评楼中楼（共存）**：私聊发 `/settop`（或在设置页顶部置顶卡片填直链）开启全宽圆角名片横幅，黑胶留声机同步提至右栏首屏；开启「神评楼中楼签名」后，名片右上角点 `✎` 即可 2 秒随时改上面和下面两句（自带 6 套梗模板），访客可点 `♡ +1` 或点「回复」直达私聊。
+- **首条外链静默拦截 & 本地 D1 自学习**：陌生人首条带外链或多特征推销直接静默收进 **30 天可恢复拦截箱**（零通知群打扰，误拦一键补发）；本地 D1 随站长日常审核自动学习广告特征，无需任何外部 LLM API，永不擅自拉黑。
+- **站长专属 API 额度看板（默认关闭）**：在小站页以 20 格半格进度条查看 Fish Audio / DeepSeek / OpenRouter / New-API 网关及手动额度，密钥独立存服务端 `quota:keys` 或 `QUOTA_KEY_*` Secret，访客完全不可见。
+
+### 2 · 面板内直接聊天与手机相册选图发图
 
 <div align="center">
   <img src="docs/assets/demo-chat.webp" alt="面板内直接聊天、相册选图发送与管理群话题同步" width="94%" />
@@ -67,7 +65,7 @@
 - 点开任意访客资料卡的 **「💬 聊过」** 即可查看双向对话气泡，**直接在小程序内打字、从手机相册选图（JPG / PNG / WebP / GIF，单张 ≤ 10 MB）发送、渲染静/动态/视频贴纸并一键双向撤回**；接入 Cloudflare D1 后同步提速 400%+，支持无限历史翻页与站内全文搜索。
 - **免建群开箱可用**：配好 `ADMIN_IDS` 即可用 Bot 私聊直推（引用推送回复），高频用户可在私密话题群发 `/bind` 切换为独立话题收件箱（支持 `/del` 撤回）；双向同步 Emoji 表情回应，图片与链接自动分类归档。
 
-### 2 · 陌生人首次 `/start` 表情包双题验证（答错换新题）
+### 3 · 陌生人首次 `/start` 表情包双题验证（答错换新题）
 
 <div align="center">
   <img src="docs/assets/demo-verify.webp" alt="陌生人首次 /start 进门表情包看图验证、答错换新题与自动回复" width="94%" />
@@ -76,7 +74,7 @@
 - 保存欢迎语自动同步至 Telegram 顶部介绍框；陌生人点「开始」发 `/start` 立即出题：私聊发 `/add` 三秒（或在面板点 **「面板添加」** 拉贴纸包）即可用**静态 / 动态贴纸**出专属看图题。
 - **答错洗牌 + 原子锁**：多题立刻换新贴纸、单题按钮重排，题底附防脚本蜜罐陷阱（默认冷却防误触，切拉黑亦可在访客列表一键解封）；通过后 1–3650 天免验证直通私聊，并支持**忙碌/离线自动回复与最多 50 条关键词秒回**。
 
-### 3 · 0.2 秒启动个人面板 & 像素无级昼夜滑块
+### 4 · 0.2 秒启动个人面板 & 像素无级昼夜滑块
 
 <div align="center">
   <img src="docs/assets/demo-panel.webp" alt="玫瑰瓷个人面板、站内黑胶留声机、像素无级昼夜调光与多协议探针" width="94%" />
@@ -85,7 +83,7 @@
 - **5 套低饱和瓷感主题 + 无级昼夜滑块**：顶栏像素小兔子滑块支持在白天 / 黄昏 / 深夜间任意停靠并实时平滑调光，内置玫瑰瓷 / 海盐晴蓝 / 青瓷竹韵 / 暮紫云纱 / 极简墨白与液态磨砂玻璃底栏；支持 `/set` 秒换动态贴纸主徽章、12 张内置场景动图与 4 款可选像素小宠物（默认关闭）。
 - **多协议探针 & 双层小站**：内置 **Komari（含各线路延迟与丢包）/ 哪吒（v1·v0）/ NodeGet / 通用 JSON** 探针以及 **公开 / 🔒 仅我可见** 双层书签。
 
-### 4 · 零指令随身歌单：转发音频 → 自动成单 & 原音质直发
+### 5 · 零指令随身歌单：转发音频 → 自动成单 & 原音质直发
 
 <div align="center">
   <img src="docs/assets/demo-music.webp" alt="转发音频自动成歌单、站内试听与原音质直发演示" width="94%" />
@@ -93,7 +91,7 @@
 
 - 把任意 Telegram 原生音频（频道 / 群聊 / 音乐 Bot，支持多选）转发给自己的机器人私聊即可自动生成名片 **「🎵 最近在听」**（没收歌自动隐藏）；≤20MB 站内迷你黑胶跨页不断播，超 20MB 无损自动切 **「🎧 私聊听」** 零流量直发原音质。
 
-### 5 · 全端自适应（iOS / Android 窄屏 · 折叠屏 · iPad · 桌面）& 中英双语
+### 6 · 全端自适应（iOS / Android 窄屏 · 折叠屏 · iPad · 桌面）& 中英双语
 
 自动适配 iOS / Android（含 360px 窄屏）与大屏折叠屏（iPhone Duo、iPad、桌面宽屏）：大屏下告别 520px 居中留白，名片、访客 Split View 直聊、小站、探针与设置侧边栏自动双栏展开；面板原生支持简体中文 / English 双语（自动跟随系统 + 顶栏 `EN / 中` 随时切换），窄屏英文零溢出。
 
@@ -102,10 +100,16 @@
 </div>
 
 <details>
-<summary><b>📱 展开查看更多实机截屏画廊（大屏防广告 / 探针 / 主题设置 / 二维码海报 / 四大菜单）</b></summary>
+<summary><b>📱 展开查看更多高清实机画廊（v2.6.1 名片与神评 / API 额度与本地 AI 拦截箱 / 探针 / 主题设置 / 四大菜单）</b></summary>
 
 <br />
 <div align="center">
+  <p><b>🖼️ v2.6.1 新版名片：<code>/settop</code> 顶部三联横幅 · 神评楼中楼互动签名 & 首屏黑胶留声机</b></p>
+  <img src="docs/assets/duo/duo-v26-card-comment.webp" alt="v2.6.1 名片顶部图片横幅、神评楼中楼互动签名、快捷改词弹窗与首屏黑胶留声机" width="96%" />
+  <br /><br />
+  <p><b>📊 v2.6.1 站长工具箱：管理员专属 API 额度看板 · 首条外链静默拦截 & 30 天拦截箱（本地 D1 AI）</b></p>
+  <img src="docs/assets/duo/duo-v26-quota-ai.webp" alt="v2.6.1 站长专属 API 额度看板与 30 天可恢复拦截箱、本地 D1 AI 自学习面板" width="96%" />
+  <br /><br />
   <p><b>🛡️ 防广告全家桶：表情包题库 · 五层护盾 · 6 组屏蔽词预设 & Split View 直聊</b></p>
   <img src="docs/assets/duo/duo-shield-all.webp" alt="防广告全家桶：表情包题库、五层护盾、6 组屏蔽词预设与 Split View 直聊" width="96%" />
   <br /><br />
@@ -282,11 +286,12 @@ npx wrangler dev --ip 127.0.0.1 --port 8787 --persist-to ./.wrangler/state --sho
 | `SUPERGROUP_ID` | Text | 可选 | 话题通知群 ID（不绑群时自动走 Bot 私聊直推；高频用户推荐话题群 `/bind`） |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET` | Text / Secret | 可选 | 开启 CF Turnstile 严格验证模式时填写 |
 | `PROBE_PROVIDER` / `PROBE_URL` / `PROBE_API_KEY` | Text / Secret | 可选 | 探针类型（`komari`/`nezha`/`nodeget`/`json`）、地址与私有凭证（也可在小程序内填） |
+| `QUOTA_KEY_*` | Secret | 可选 | 开启「管理员 API 额度看板」时，进阶用户可通过 Cloudflare Secret 注入高价值 API Key（也可直接存在服务端 `quota:keys`） |
 
 ### 常用指令
 
 - **通用**：`/start` · `/panel` · `/me` · `/checkin`（群社区模式）· `/rank`（群社区模式）
-- **站长私聊**：`/set`（换动态贴纸主徽章）· `/add`（录入贴纸验证题）· `/resetbadge` · `/cancel`；私聊直推模式下引用推送消息可直接发 `/del` `/info` `/ban` `/unban` `/trust` `/reset` `/close` `/open`
+- **站长私聊**：`/set`（换动态贴纸主徽章）· `/settop`（设/清除名片顶部图片签名横幅）· `/setbg`（上传/清除自定义壁纸，最多 12 张）· `/add`（录入贴纸验证题）· `/resetbadge` · `/cancel`；私聊直推模式下引用推送消息可直接发 `/del` `/info` `/ban` `/unban` `/trust` `/reset` `/close` `/open`
 - **通知群话题内（可选）**：`/bind`（一键绑群）· `/unbind`（退回私聊直推）· `/del`（撤回私聊）· `/info` · `/ban` · `/unban` · `/trust` · `/reset` · `/close` · `/open`
 </details>
 
@@ -303,6 +308,16 @@ npx wrangler dev --ip 127.0.0.1 --port 8787 --persist-to ./.wrangler/state --sho
 
 <a id="faq"></a>
 ## <img src="docs/assets/stickers/ok.webp" width="22" height="22" align="absmiddle" /> 常见问题
+
+<details>
+<summary><b>没有 Telegram 大会员（Premium）关不掉主号私聊，部署了还有用吗？</b></summary>
+
+先说实话：Telegram 的「仅联系人/会员可私聊」确实是 Premium 专属开关，如果拿免费主号天天在公开大群发言，同群爬虫仍能直接私信你主号。但非会员通过以下用法依然非常实用（面板「名片 → 分享」和「⚙️ 设置 → 欢迎与回复」内已内置一键复制模板）：
+1. **隐身主号防站外爬虫（核心用法）**：**删掉主号 `@username`**、关闭手机号查找与转发消息溯源，在论坛签名 / GitHub / 博客 / 频道等所有公开场合**只留 `@你的机器人`**——站外爬虫根本找不到你主号，陌生人想找你必须先过五层防广告盾，且双向聊天全程不暴露你的真实主号 UID / 用户名 / 头像。
+2. **个人简介 / 个人频道入口**：免费号 70 字简介同样支持原生可点击的 **`@你的机器人`** 蓝字，也可免费在「设置 → 个人资料 → 频道」挂载一个 1 人频道置顶名片和链接。
+3. **大小号隔离 + 自动回复接待台**：公开大群用小号混，主号挂机器人对外接待，支持忙碌自动回复与 50 条关键词秒回。
+4. **自用私有控制台**：就算完全不对外放，把机器人置顶在聊天列表，随时点开看 VPS 实时探针（含账单与 12 格延迟条）、收私密书签、听歌和换随机壁纸，跟有没有会员完全无关。
+</details>
 
 <details>
 <summary><b>不建群能用吗？跟话题群模式有什么区别？</b></summary>

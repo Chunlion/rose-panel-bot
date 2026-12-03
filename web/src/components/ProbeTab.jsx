@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Server,
   Settings,
+  Shuffle,
 } from 'lucide-react';
 import { apiRequest, formatBytes, formatSpeed, formatUptime } from '../lib/api.js';
 import { useI18n } from '../lib/i18n.jsx';
@@ -86,6 +87,20 @@ function formatMoneyAmount(val) {
   const n = Number(val);
   if (!Number.isFinite(n) || n < 0) return '0';
   return n.toFixed(2).replace(/\.?0+$/, '') || '0';
+}
+
+function formatCompactBytes(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '0B';
+  const units = ['B', 'K', 'M', 'G', 'T', 'P'];
+  let idx = 0;
+  let val = n;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx += 1;
+  }
+  const numStr = idx === 0 || val >= 100 ? String(Math.round(val)) : val.toFixed(1).replace(/\.0$/, '');
+  return `${numStr}${units[idx]}`;
 }
 
 function computeBillingInfo(billing, tzOffsetHours = 8, nowMs = Date.now()) {
@@ -176,6 +191,8 @@ export default function ProbeTab({
   probeConfig,
   timezoneOffsetHours = 8,
   isAdmin,
+  canShuffleWallpaper = false,
+  onShuffleWallpaper = null,
   onOpenSettings,
   onToast,
 }) {
@@ -313,7 +330,7 @@ export default function ProbeTab({
   return (
     <>
       {/* Hero Summary Card (RoseveilBot 10-segment pill bar style) */}
-      <div className="card">
+      <div className="card probe-hero-card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div style={{ flexShrink: 0 }}>
             <span style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em' }}>
@@ -330,14 +347,27 @@ export default function ProbeTab({
             ))}
           </div>
 
-          <button
-            className="icon-btn accent"
-            title={L('刷新探针', 'Refresh probe')}
-            disabled={refreshing}
-            onClick={() => loadProbe(true)}
-          >
-            <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            {canShuffleWallpaper && onShuffleWallpaper && (
+              <button
+                type="button"
+                className="icon-btn"
+                title={L('随机换一张壁纸', 'Shuffle wallpaper')}
+                aria-label={L('随机换一张壁纸', 'Shuffle wallpaper')}
+                onClick={() => onShuffleWallpaper()}
+              >
+                <Shuffle size={14} />
+              </button>
+            )}
+            <button
+              className="icon-btn accent"
+              title={L('刷新探针', 'Refresh probe')}
+              disabled={refreshing}
+              onClick={() => loadProbe(true)}
+            >
+              <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
+            </button>
+          </div>
         </div>
 
         <div
@@ -546,7 +576,13 @@ export default function ProbeTab({
               )}
 
               <div className="metric-grid">
-                <div className="metric-box">
+                <div
+                  className="metric-box"
+                  title={L(
+                    `${node.cpuName || (node.cpuCores ? `${node.cpuCores} 核` : 'CPU')} · 负载 ${Number(node.load1 || 0).toFixed(2)}`,
+                    `${node.cpuName || (node.cpuCores ? `${node.cpuCores} Cores` : 'CPU')} · Load ${Number(node.load1 || 0).toFixed(2)}`
+                  )}
+                >
                   <div className="metric-top">
                     <span>CPU</span>
                     <span className="metric-val">{node.cpuUsage}%</span>
@@ -557,9 +593,20 @@ export default function ProbeTab({
                       style={{ width: `${node.cpuUsage}%` }}
                     />
                   </div>
+                  <div className="metric-sub">
+                    {node.cpuCores > 0 ? `${node.cpuCores}C · ` : ''}
+                    L {Number(node.load1 || 0).toFixed(2)}
+                  </div>
                 </div>
 
-                <div className="metric-box">
+                <div
+                  className="metric-box"
+                  title={
+                    node.ramTotal > 0
+                      ? `${formatBytes(node.ramUsed)} / ${formatBytes(node.ramTotal)}`
+                      : undefined
+                  }
+                >
                   <div className="metric-top">
                     <span>{L('内存', 'RAM')}</span>
                     <span className="metric-val">{node.ramUsage}%</span>
@@ -570,9 +617,21 @@ export default function ProbeTab({
                       style={{ width: `${node.ramUsage}%` }}
                     />
                   </div>
+                  <div className="metric-sub">
+                    {node.ramTotal > 0
+                      ? `${formatCompactBytes(node.ramUsed)} / ${formatCompactBytes(node.ramTotal)}`
+                      : '—'}
+                  </div>
                 </div>
 
-                <div className="metric-box">
+                <div
+                  className="metric-box"
+                  title={
+                    node.diskTotal > 0
+                      ? `${formatBytes(node.diskUsed)} / ${formatBytes(node.diskTotal)}`
+                      : undefined
+                  }
+                >
                   <div className="metric-top">
                     <span>{L('硬盘', 'Disk')}</span>
                     <span className="metric-val">{node.diskUsage}%</span>
@@ -582,6 +641,11 @@ export default function ProbeTab({
                       className={`progress-fill ${meterTone(node.diskUsage)}`}
                       style={{ width: `${node.diskUsage}%` }}
                     />
+                  </div>
+                  <div className="metric-sub">
+                    {node.diskTotal > 0
+                      ? `${formatCompactBytes(node.diskUsed)} / ${formatCompactBytes(node.diskTotal)}`
+                      : '—'}
                   </div>
                 </div>
               </div>
